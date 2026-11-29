@@ -149,6 +149,8 @@ curl https://stream24-api.jftv1468.workers.dev/health
 
 ## 5. Stripe
 
+> **Haïti** : Stripe n’accepte pas les entreprises basées en Haïti (liste officielle vérifiée le 29/11/2026). Aucune alternative MoR/Paddle/Lemon Squeezy/Polar/Gumroad/Whop ne liste clairement Haïti ; FastSpring reste à confirmer directement. Tant qu’un compte marchand éligible n’existe pas, laisser le projet en mode **free** (quotas du profil / admin) et **ne pas activer** le bouton de checkout. Ne pas acheter de structure US sans validation explicite et conseil juridique/fiscal.
+
 1. Créer les prix récurrents (mode test puis production) et noter les IDs dans `STRIPE_PRICE_PRO` / `STRIPE_PRICE_BUSINESS`.
 2. Déclarer le webhook `https://stream24-api.jftv1468.workers.dev/api/billing/webhook` avec :
    - `checkout.session.completed`

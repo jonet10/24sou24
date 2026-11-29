@@ -14,15 +14,15 @@ Règles générales :
 
 ## 1. Mot de passe administrateur (à faire en premier)
 
-Compte concerné : `admin@stream24.app`, profil `1331e906-5e72-4c34-abb8-9bf76db14798`, rôle `admin`.
+Compte concerné : `jftv1468@gmail.com`, profil `1331e906-5e72-4c34-abb8-9bf76db14798`, rôle `admin`. L’adresse fictive `admin@stream24.app` a été remplacée dans `auth.users` et dans `public.profiles`.
 
-1. Supabase → **Authentication → Users** → rechercher `admin@stream24.app` → **Reset password**.
+1. Supabase → **Authentication → Users** → rechercher `jftv1468@gmail.com` → **Reset password**. Si l’e-mail de récupération n’arrive pas, utiliser le bouton « Mot de passe oublié ? » de `https://stream24-app.pages.dev/login`, ou changer le mot de passe depuis la fiche utilisateur du dashboard.
 2. Saisir le nouveau mot de passe dans le formulaire Supabase (pas dans le chat), puis le stocker dans le gestionnaire de mots de passe.
 3. Se connecter sur `https://stream24-app.pages.dev/login` et vérifier l’accès à `/admin` et `/settings`.
 4. Confirmer le rôle :
 
 ```sql
-select email, role from public.profiles where email = 'admin@stream24.app';
+select email, role from public.profiles where email = 'jftv1468@gmail.com';
 ```
 
 Si la récupération par e-mail est préférable, utiliser le lien « Mot de passe oublié ? » de la page de connexion (nécessite la configuration SMTP de Supabase).
