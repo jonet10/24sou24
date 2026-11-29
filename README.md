@@ -30,7 +30,7 @@ supabase/migrations/0001_initial_schema.sql
                 0004_explicit_grants.sql
                 0005_billing_and_egress.sql
 vps/             Agent Linux + moteur FFmpeg + unité systemd
-docs/            Architecture
+docs/            Architecture et checklist de production (PRODUCTION.md)
 ```
 
 ## Prérequis local
@@ -103,6 +103,10 @@ Vérifier ensuite dans **Authentication → URL Configuration** : Site URL = dom
 ```sql
 update public.profiles set role = 'admin' where email = 'admin@exemple.com';
 ```
+
+## Mise en production
+
+Suivre la checklist complète et ordonnée dans [`docs/PRODUCTION.md`](docs/PRODUCTION.md) : Supabase/RLS, token Cloudflare, KV, R2/CORS, secrets Worker, Stripe, OAuth Google, Pages, VPS/FFmpeg et acceptance finale. Aucun secret réel ne doit être collé dans un chat ni commité.
 
 ## Déploiement Cloudflare Pages (frontend)
 
