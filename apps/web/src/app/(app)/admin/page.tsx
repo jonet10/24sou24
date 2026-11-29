@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import Link from 'next/link';
 import {
   adminForceStop,
   adminListStreams,
@@ -169,6 +170,9 @@ export default function AdminPage() {
 
       {isAdmin && !loading && (
         <>
+          <Link href="/admin/comptabilite" className="inline-block text-sm text-brand-400 underline">
+            Voir la comptabilité et les abonnements payants →
+          </Link>
           <section aria-labelledby="admin-users">
             <h2 id="admin-users" className="font-semibold">
               Utilisateurs et quotas

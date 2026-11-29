@@ -19,7 +19,7 @@ const updateUserSchema = z
 
 type AdminResult = { ok: true; context: AuthContext } | { ok: false; response: Response };
 
-async function requireAdmin(request: Request, env: Env, cors: HeadersInit): Promise<AdminResult> {
+export async function requireAdmin(request: Request, env: Env, cors: HeadersInit): Promise<AdminResult> {
   const auth = await authenticate(request, env, cors);
   if (!auth.ok) return auth;
 

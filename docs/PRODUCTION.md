@@ -200,7 +200,9 @@ Le projet `stream24-app` est créé depuis `https://github.com/jonet10/24sou24.g
    Vérifier après build que `apps/web/out/_next/static/chunks/*.js` ne contient plus `localhost:8787`.
 5. Les déploiements automatiques de la branche `main` et des branches de preview sont désactivés (`production_deployments_enabled: false`, `preview_deployment_setting: none`) : un push ne redéploie pas le site. Le projet reste connecté à Git ; relancer un build manuellement depuis le dashboard quand c’est validé.
 6. Si un domaine personnalisé est utilisé pour le Worker, l’ajouter à `connect-src` **et** `media-src` dans `apps/web/public/_headers`. Le fichier est copié dans `out/` à chaque build.
-7. Vérifier : redirection non authentifiée vers `/login`, tableau de bord, `/settings → Gérer mon abonnement`, page `/abonnement`, lecture d’une vidéo de test.
+7. La page d’accueil est une landing SaaS : fonctionnalités, fonctionnement, FAQ et trois offres avec tarifs. Les boutons mènent à `/register?plan=<code>` ; le choix est conservé par `/callback?plan=<code>` puis affiché sur `/abonnement`, où l’activation PayPal reste manuelle. `/auth/callback` est conservé pour les anciens e-mails.
+8. Le menu principal contient **Abonnement** pour tous les utilisateurs. Pour les administrateurs, il contient aussi **Administration → Comptabilité** (`/admin/comptabilite`), alimentée par `GET /api/admin/accounting`. Sur `/dashboard`, « État de l’infrastructure » n’est chargé et affiché que pour les administrateurs.
+9. Vérifier : landing et tarifs, redirection non authentifiée vers `/login`, tableau de bord, `/settings → Gérer mon abonnement`, page `/abonnement`, `/admin/comptabilite` (admin), lecture d’une vidéo de test.
 
 ## 8. VPSFree / FFmpeg
 

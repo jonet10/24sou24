@@ -5,6 +5,7 @@ import { useSearchParams } from 'next/navigation';
 import { ConfigError } from '@/components/ConfigError';
 import { ErrorState, LoadingState } from '@/components/DataState';
 import {
+  PLAN_PRICE_CENTS,
   WorkerApiError,
   createBillingPortalSession,
   createCheckoutSession,
@@ -13,12 +14,18 @@ import {
   type BillingStatus,
 } from '@/lib/api';
 import { formatBytes, formatDateTime } from '@/lib/format';
+import { PLAN_CATALOG, isPlanCode } from '@/lib/plans';
 
 const GIB = 1024 * 1024 * 1024;
 
 function percent(used: number, limit: number): number {
   if (!Number.isFinite(limit) || limit <= 0) return used > 0 ? 100 : 0;
   return Math.min(100, Math.round((used / limit) * 100));
+}
+
+function formatPrice(cents: number): string {
+  if (!cents) return 'Gratuit';
+  return `${(cents / 100).toFixed(2).replace('.', ',')} $ / mois`;
 }
 
 function UsageBar({ label, used, limit }: { label: string; used: string; limit: number }) {
@@ -71,6 +78,9 @@ function PlanCard({
         )}
       </div>
       <p className="mt-2 min-h-10 text-sm text-app-muted">{plan.description ?? '—'}</p>
+      <p className="mt-2 text-lg font-semibold text-brand-400">
+        {formatPrice(PLAN_PRICE_CENTS[plan.code] ?? 0)}
+      </p>
       <ul className="mt-5 space-y-2 text-sm">
         <li>{plan.max_videos} vidéos</li>
         <li>{plan.max_streams} diffusions · {plan.max_concurrent_streams} simultanées</li>
@@ -107,6 +117,10 @@ function PlanCard({
 function BillingContent() {
   const searchParams = useSearchParams();
   const checkout = searchParams.get('checkout');
+  const requestedPlan = searchParams.get('plan');
+  const selectedOffer = isPlanCode(requestedPlan)
+    ? PLAN_CATALOG.find((offer) => offer.code === requestedPlan)
+    : undefined;
   const [data, setData] = useState<BillingStatus | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -117,7 +131,9 @@ function BillingContent() {
       ? 'Abonnement confirmé par PayPal. Le plan sera activé dès réception du webhook sécurisé.'
       : checkout === 'cancel'
         ? 'Paiement annulé : aucun abonnement n’a été créé.'
-        : null,
+        : selectedOffer && selectedOffer.code !== 'free'
+          ? `Offre ${selectedOffer.name} choisie à l’inscription. Cliquez sur « Choisir ${selectedOffer.name} » pour activer votre abonnement PayPal.`
+          : null,
   );
 
   const load = useCallback(async () => {
@@ -176,6 +192,9 @@ function BillingContent() {
 
   return (
     <div className="space-y-7">
+      <p className="text-sm text-app-muted">
+        Espace abonnés : choisissez une offre pour diffuser vos vidéos en continu. Le paiement est géré par PayPal.
+      </p>
       {configError && <ConfigError message={configError} />}
       {error && <ErrorState message={error} />}
       {notice && (
@@ -213,6 +232,14 @@ function BillingContent() {
                 <dt className="text-app-muted">Fin de période</dt>
                 <dd className="mt-1">{formatDateTime(data.billing.subscription?.currentPeriodEnd)}</dd>
               </div>
+              {data.billing.subscription?.cancelAtPeriodEnd && (
+                <div className="sm:col-span-2">
+                  <dt className="text-app-muted">Résiliation programmée</dt>
+                  <dd className="mt-1 text-amber-400">
+                    Votre accès payant reste actif jusqu’à la fin de la période. Aucun prélèvement supplémentaire.
+                  </dd>
+                </div>
+              )}
             </dl>
           </section>
 

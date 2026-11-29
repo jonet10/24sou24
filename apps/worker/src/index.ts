@@ -25,6 +25,7 @@ import {
   handleAdminUpdateUser,
   handleAdminUsers,
 } from './routes/admin';
+import { handleAdminAccounting } from './routes/accounting';
 import {
   handleBillingCheckout,
   handleBillingPortal,
@@ -158,6 +159,10 @@ const worker: ExportedHandler<Env> = {
 
       if (url.pathname === '/api/admin/streams' && request.method === 'GET') {
         return handleAdminStreams(request, env, cors);
+      }
+
+      if (url.pathname === '/api/admin/accounting' && request.method === 'GET') {
+        return handleAdminAccounting(request, env, cors);
       }
 
       if (/^\/api\/admin\/streams\/[^/]+\/force-stop$/.test(url.pathname) && request.method === 'POST') {

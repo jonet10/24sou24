@@ -1,14 +1,20 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { Suspense, useState, type FormEvent } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { signUpSchema } from '@stream24/shared';
 import { Field } from '@/components/Field';
+import { formatMonthlyPrice, isPlanCode, PLAN_CATALOG } from '@/lib/plans';
 import { getSupabase } from '@/lib/supabase';
 
-export default function RegisterPage() {
+function RegisterContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const requestedPlan = searchParams.get('plan');
+  const plan = isPlanCode(requestedPlan) ? requestedPlan : null;
+  const offer = PLAN_CATALOG.find((item) => item.code === plan);
+
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -41,8 +47,8 @@ export default function RegisterPage() {
     const { data, error: authError } = await client.auth.signUp({
       ...parsed.data,
       options: {
-        emailRedirectTo: `${window.location.origin}/callback`,
-        data: { full_name: parsed.data.fullName ?? null },
+        emailRedirectTo: `${window.location.origin}/callback${plan ? `?plan=${plan}` : ''}`,
+        data: { full_name: parsed.data.fullName ?? null, requested_plan: plan },
       },
     });
     setLoading(false);
@@ -52,19 +58,32 @@ export default function RegisterPage() {
       return;
     }
 
+    const destination = plan && plan !== 'free' ? `/abonnement?plan=${plan}` : '/dashboard';
     if (data.session) {
-      router.replace('/dashboard');
+      router.replace(destination);
       router.refresh();
       return;
     }
 
-    setNotice('Compte créé. Consultez votre boîte mail pour confirmer votre adresse avant de vous connecter.');
+    setNotice(
+      plan && plan !== 'free'
+        ? 'Compte créé. Confirmez votre adresse par e-mail, puis activez votre offre sur PayPal depuis la page abonnement.'
+        : 'Compte créé. Consultez votre boîte mail pour confirmer votre adresse avant de vous connecter.',
+    );
   }
 
   return (
     <div>
       <h1 className="text-2xl font-semibold tracking-tight">Créer un compte</h1>
       <p className="mt-2 text-sm text-app-muted">Commencez à diffuser vos vidéos en quelques minutes.</p>
+
+      {offer && (
+        <p className="mt-5 rounded-xl border border-brand-500/40 bg-brand-500/10 p-3 text-sm text-brand-400">
+          Offre choisie : {offer.name}
+          {offer.priceCents > 0 ? ` — ${formatMonthlyPrice(offer.priceCents)} / mois` : ' — sans paiement'}.
+          {offer.priceCents > 0 && ' L’abonnement sera activé après confirmation sur PayPal.'}
+        </p>
+      )}
 
       <form onSubmit={(event) => void handleSubmit(event)} className="mt-8 space-y-5" noValidate>
         <Field
@@ -124,5 +143,13 @@ export default function RegisterPage() {
         </Link>
       </p>
     </div>
+  );
+}
+
+export default function RegisterPage() {
+  return (
+    <Suspense fallback={<p className="text-sm text-app-muted">Chargement…</p>}>
+      <RegisterContent />
+    </Suspense>
   );
 }

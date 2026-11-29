@@ -10,6 +10,7 @@ import {
   type VisibleStatus,
 } from '@stream24/shared';
 import { ConfigError } from '@/components/ConfigError';
+import { useAuth } from '@/components/AuthProvider';
 import { StatusBadge } from '@/components/StatusBadge';
 import { BroadcastIcon, ChannelIcon, ExternalIcon, VideoIcon } from '@/components/icons';
 import { getWorkerHealth, WorkerApiError, type WorkerHealth } from '@/lib/api';
@@ -35,6 +36,8 @@ const emptyStats: DashboardStats = {
 };
 
 export default function DashboardPage() {
+  const { user } = useAuth();
+  const [isAdmin, setIsAdmin] = useState(false);
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [recent, setRecent] = useState<RecentStream[]>([]);
   const [health, setHealth] = useState<WorkerHealth | null>(null);
@@ -45,7 +48,6 @@ export default function DashboardPage() {
   const load = useCallback(async () => {
     setLoading(true);
     setStatsError(null);
-    setHealthError(null);
 
     const { client, configError } = getSupabase();
     if (!client) {
@@ -74,22 +76,53 @@ export default function DashboardPage() {
       }
       setLoading(false);
     }
-
-    try {
-      setHealth(await getWorkerHealth());
-    } catch (error) {
-      setHealth(null);
-      setHealthError(
-        error instanceof WorkerApiError
-          ? error.message
-          : 'L’API STREAM24 est injoignable. Vérifiez le Worker et sa configuration.',
-      );
-    }
   }, []);
 
   useEffect(() => {
     void load();
   }, [load]);
+
+  // L'état de l'infrastructure est une information d'administration : les autres
+  // utilisateurs ne la chargent pas et ne la voient pas sur leur tableau de bord.
+  useEffect(() => {
+    const { client } = getSupabase();
+    if (!client || !user) return;
+    let active = true;
+    void client
+      .from('profiles')
+      .select('role')
+      .eq('id', user.id)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (active) setIsAdmin(data?.role === 'admin');
+      });
+    return () => {
+      active = false;
+    };
+  }, [user]);
+
+  useEffect(() => {
+    if (!isAdmin) return;
+    let active = true;
+    setHealthError(null);
+    void (async () => {
+      try {
+        const report = await getWorkerHealth();
+        if (active) setHealth(report);
+      } catch (error) {
+        if (!active) return;
+        setHealth(null);
+        setHealthError(
+          error instanceof WorkerApiError
+            ? error.message
+            : 'L’API STREAM24 est injoignable. Vérifiez le Worker et sa configuration.',
+        );
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [isAdmin]);
 
   const cards = [
     { label: 'Vidéos importées', value: stats ? String(stats.videos) : '—', icon: VideoIcon, href: '/videos' },
@@ -110,7 +143,7 @@ export default function DashboardPage() {
           Vue d’ensemble
         </h2>
         <p className="mt-1 text-sm text-app-muted">
-          Statistiques de votre espace et état réel du moteur de diffusion.
+          Statistiques de votre espace et suivi de vos diffusions.
         </p>
       </section>
 
@@ -132,7 +165,8 @@ export default function DashboardPage() {
         ))}
       </section>
 
-      <section aria-labelledby="infrastructure" className="grid gap-5 lg:grid-cols-[1.3fr_1fr]">
+      <section aria-label="Espace de diffusion" className="grid gap-5 lg:grid-cols-[1.3fr_1fr]">
+        {isAdmin && (
         <div className="rounded-2xl border border-app-border bg-app-panel/70 p-6">
           <h2 id="infrastructure" className="font-semibold">
             État de l’infrastructure
@@ -173,6 +207,7 @@ export default function DashboardPage() {
             </dl>
           )}
         </div>
+        )}
 
         <div className="rounded-2xl border border-app-border bg-app-panel/70 p-6">
           <h2 className="font-semibold">Démarrage rapide</h2>

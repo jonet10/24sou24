@@ -75,6 +75,21 @@ export const AdminIcon = (props: IconProps) => (
   </BaseIcon>
 );
 
+export const BillingIcon = (props: IconProps) => (
+  <BaseIcon {...props}>
+    <rect x="2.5" y="5" width="19" height="14" rx="3" />
+    <path d="M2.5 10h19" />
+    <path d="M6 15h4" />
+  </BaseIcon>
+);
+
+export const AccountingIcon = (props: IconProps) => (
+  <BaseIcon {...props}>
+    <path d="M4 20h16" />
+    <path d="M6 20V10m6 10V4m6 16v-7" />
+  </BaseIcon>
+);
+
 export const MenuIcon = (props: IconProps) => (
   <BaseIcon {...props}>
     <path d="M4 7h16M4 12h16M4 17h16" />

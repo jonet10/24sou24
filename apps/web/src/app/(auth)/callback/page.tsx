@@ -4,6 +4,7 @@ import { Suspense, useEffect, useState, type FormEvent } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { z } from 'zod';
 import { Field } from '@/components/Field';
+import { isPlanCode } from '@/lib/plans';
 import { getSupabase } from '@/lib/supabase';
 
 const passwordSchema = z.string().min(12, '12 caractères minimum').max(128);
@@ -14,6 +15,9 @@ function CallbackContent() {
   const code = searchParams.get('code');
   const type = searchParams.get('type');
   const next = searchParams.get('next');
+  const requestedPlan = searchParams.get('plan');
+  const destination =
+    isPlanCode(requestedPlan) && requestedPlan !== 'free' ? `/abonnement?plan=${requestedPlan}` : '/dashboard';
   const [status, setStatus] = useState('Vérification du lien…');
   const [error, setError] = useState<string | null>(null);
   const [newPassword, setNewPassword] = useState('');
@@ -44,7 +48,7 @@ function CallbackContent() {
           setStatus('Définissez votre nouveau mot de passe.');
           return;
         }
-        router.replace(next?.startsWith('/') && !next.startsWith('//') ? next : '/dashboard');
+        router.replace(next?.startsWith('/') && !next.startsWith('//') ? next : destination);
         return;
       }
 
@@ -63,7 +67,7 @@ function CallbackContent() {
     return () => {
       active = false;
     };
-  }, [code, next, router, type]);
+  }, [code, destination, next, router, type]);
 
   async function handlePasswordUpdate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

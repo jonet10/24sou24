@@ -225,6 +225,43 @@ export function adminForceStop(streamId: string): Promise<{ stream: { id: string
   return workerFetch(`/api/admin/streams/${streamId}/force-stop`, { method: 'POST' });
 }
 
+export interface AdminAccounting {
+  summary: {
+    payingSubscriptions: number;
+    totalSubscriptions: number;
+    mrrCents: number;
+    egressBytes: number;
+    streamMinutes: number;
+    webhookEvents: number;
+    failedWebhookEvents: number;
+    periodStart: string;
+  };
+  subscribers: Array<{
+    userId: string;
+    email: string | null;
+    plan: string;
+    status: string;
+    active: boolean;
+    priceCents: number;
+    cancelAtPeriodEnd: boolean;
+    currentPeriodEnd: string | null;
+    paypalSubscriptionId: string | null;
+  }>;
+  events: Array<{
+    eventId: string;
+    type: string;
+    processedAt: string | null;
+    lastError: string | null;
+    createdAt: string;
+  }>;
+}
+
+export function getAdminAccounting(): Promise<AdminAccounting> {
+  return workerFetch('/api/admin/accounting');
+}
+
+export { PLAN_PRICE_CENTS } from './plans';
+
 export interface BillingPlan {
   code: string;
   name: string;

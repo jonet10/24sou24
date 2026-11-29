@@ -5,7 +5,9 @@ import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { useAuth } from './AuthProvider';
 import {
+  AccountingIcon,
   AdminIcon,
+  BillingIcon,
   BroadcastIcon,
   ChannelIcon,
   DashboardIcon,
@@ -23,7 +25,13 @@ const navigation = [
   { href: '/channels', label: 'Mes chaînes', icon: ChannelIcon },
   { href: '/streams', label: 'Diffusions', icon: BroadcastIcon },
   { href: '/history', label: 'Historique', icon: HistoryIcon },
+  { href: '/abonnement', label: 'Abonnement', icon: BillingIcon },
   { href: '/settings', label: 'Paramètres', icon: SettingsIcon },
+];
+
+const adminNavigation = [
+  { href: '/admin', label: 'Administration', icon: AdminIcon },
+  { href: '/admin/comptabilite', label: 'Comptabilité', icon: AccountingIcon },
 ];
 
 const pageTitles: Record<string, string> = {
@@ -35,6 +43,7 @@ const pageTitles: Record<string, string> = {
   '/settings': 'Paramètres',
   '/abonnement': 'Abonnement',
   '/admin': 'Administration',
+  '/admin/comptabilite': 'Comptabilité',
 };
 
 export function AppShell({ children }: { children: React.ReactNode }) {
@@ -64,7 +73,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     };
   }, [user]);
 
-  const items = isAdmin ? [...navigation, { href: '/admin', label: 'Administration', icon: AdminIcon }] : navigation;
+  const items = isAdmin ? [...navigation, ...adminNavigation] : navigation;
   const title = pageTitles[pathname] ?? 'STREAM24';
   const initials = (user?.email ?? 'S').slice(0, 1).toUpperCase();
 

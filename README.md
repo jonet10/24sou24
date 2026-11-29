@@ -193,7 +193,9 @@ Les credentials R2 ne servent qu'au Worker pour signer les URL ; ils ne sont jam
 | `POST /api/billing/portal` | Renvoie la page PayPal de gestion des paiements automatiques |
 | `POST /api/billing/webhook` | Vérifie la signature PayPal via l'API officielle sur le corps brut, enregistre l'événement de façon idempotente, synchronise `subscriptions` |
 
-La page **Paramètres → Gérer mon abonnement** (`/abonnement`) affiche l'offre, la consommation du mois et les offres disponibles. Le quota d'egress est réservé atomiquement dans `reserve_egress()` avant chaque réponse de `/api/media/:id` : il s'applique donc aux aperçus **et** aux bytes lus par FFmpeg. Sans abonnement actif, les quotas du profil (administrateur inclus) restent appliqués.
+La page d'accueil présente les trois offres avec leurs tarifs (Gratuit, Pro 9,99 $/mois, Business 29,99 $/mois) et chaque bouton ouvre `/register?plan=<code>`. L'offre choisie est conservée dans le lien de confirmation (`/callback?plan=<code>`) puis proposée sur `/abonnement` : son activation nécessite toujours un clic explicite vers PayPal. La page **Abonnement** (`/abonnement`, accessible depuis le menu et Paramètres) affiche l'offre, la consommation du mois et les offres disponibles. Le quota d'egress est réservé atomiquement dans `reserve_egress()` avant chaque réponse de `/api/media/:id` : il s'applique donc aux aperçus **et** aux bytes lus par FFmpeg. Sans abonnement actif, les quotas du profil (administrateur inclus) restent appliqués.
+
+Une route de compatibilité `/auth/callback` rend le même service que `/callback` pour les anciens e-mails de confirmation encore envoyés avec cette URL.
 
 ### Configuration PayPal
 
@@ -224,7 +226,10 @@ Dans Google Cloud Console : activer **YouTube Data API v3**, créer un **OAuth c
 | `GET /api/admin/users` | Liste des profils (rôle admin vérifié côté Worker) |
 | `PATCH /api/admin/users/:id` | Modification des quotas et du rôle (auto-rétrogradation refusée) |
 | `GET /api/admin/streams` | Vue admin des diffusions avec e-mail du propriétaire |
+| `GET /api/admin/accounting` | Comptabilité admin : abonnements payants, revenu mensuel estimé, événements PayPal et consommation du mois |
 | `POST /api/admin/streams/:id/force-stop` | Arrêt forcé : le moteur doit quand même confirmer l'arrêt réel |
+
+La page `/admin/comptabilite` (menu **Administration → Comptabilité**) consomme cette route. Les montants sont calculés côté Worker à partir des plans PayPal : aucune donnée bancaire ni payload brut de webhook n'est exposé. Sur le tableau de bord, la section « État de l'infrastructure » est chargée et affichée uniquement pour les administrateurs.
 
 ## VPSFree
 
