@@ -66,7 +66,7 @@ Ces migrations créent :
 Dans Supabase → Authentication → URL Configuration, ajouter :
 
 - `http://localhost:3000/auth/callback`
-- `https://stream24.pages.dev/auth/callback`
+- `https://stream24-app.pages.dev/auth/callback`
 
 ## Développement
 
@@ -111,10 +111,10 @@ Suivre la checklist complète et ordonnée dans [`docs/PRODUCTION.md`](docs/PROD
 ## Déploiement Cloudflare Pages (frontend)
 
 1. Le code est poussé sur `origin/main` (le CI vérifie uniquement, aucun déploiement automatique).
-2. Cloudflare Dashboard → Workers & Pages → Create application → Pages → Importer le dépôt.
+2. Le projet Pages `stream24-app` est déjà créé depuis `jonet10/24sou24` (branche `main`) et sert `https://stream24-app.pages.dev`. Les déploiements automatiques sont désactivés ; relancer un build manuellement depuis le dashboard après validation.
 3. Framework preset : **Next.js (Static HTML Export)**.
 4. Build command : `npm run build -w @stream24/web` ; build output : `apps/web/out`.
-5. Ajouter les variables `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (clé `sb_publishable_*` ; l'ancienne `NEXT_PUBLIC_SUPABASE_ANON_KEY` reste acceptée) et `NEXT_PUBLIC_WORKER_API_URL`.
+5. Les variables Production sont renseignées : `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (clé `sb_publishable_*` ; l'ancienne `NEXT_PUBLIC_SUPABASE_ANON_KEY` reste acceptée) et `NEXT_PUBLIC_WORKER_API_URL` = `https://stream24-api.jftv1468.workers.dev`.
 6. Le fichier `apps/web/public/_headers` applique CSP, HSTS et les en-têtes anti-clicage ; il est copié automatiquement dans `apps/web/out/` par le build. Si le Worker ou R2 utilise un domaine personnalisé, l'ajouter à `connect-src` / `media-src` de la CSP.
 
 ## Déploiement Cloudflare Worker (API)
@@ -154,7 +154,7 @@ Le bucket R2 `stream24-videos` est créé et son CORS autorise les PUT depuis le
 ```json
 [
   {
-    "AllowedOrigins": ["https://stream24.pages.dev", "http://localhost:3000"],
+    "AllowedOrigins": ["https://stream24-app.pages.dev", "http://localhost:3000"],
     "AllowedMethods": ["PUT", "GET", "HEAD"],
     "AllowedHeaders": ["content-type"],
     "ExposeHeaders": ["ETag"],

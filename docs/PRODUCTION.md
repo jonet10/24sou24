@@ -6,7 +6,7 @@ Ce document décrit l’ordre d’exécution **manuel**. Aucune commande ci-dess
 
 | Élément | Valeur à définir | Utilisé par |
 | --- | --- | --- |
-| Domaine Pages | `https://stream24.pages.dev` | `FRONTEND_URL`, `ALLOWED_ORIGINS`, CSP, Supabase Auth, Stripe |
+| Domaine Pages | `https://stream24-app.pages.dev` | `FRONTEND_URL`, `ALLOWED_ORIGINS`, CSP, Supabase Auth, Stripe |
 | Domaine Worker | `https://stream24-api.jftv1468.workers.dev` | `NEXT_PUBLIC_WORKER_API_URL`, OAuth Google, webhook Stripe, CSP |
 | Bucket R2 | `stream24-videos` | Worker + VPS |
 | Compte Cloudflare | `939245182a936ed14db4077d7d6d2054` (sous-domaine `jftv1468.workers.dev`) | Wrangler, credentials R2 |
@@ -22,7 +22,9 @@ Ce document décrit l’ordre d’exécution **manuel**. Aucune commande ci-dess
 - [x] Build automatique Workers (intégration GitHub sur le Worker `24sou24`) désactivé : « Pushes to the production branch don't start builds ». Les builds manuels restent possibles ; le déploiement de référence est manuel via `npx wrangler deploy`.
 - [x] Abonnement R2 activé avec la carte déjà enregistrée sur le compte ($0 dû, aucun achat payant).
 - [x] Bucket `stream24-videos` créé : privé, classe Standard, localisation automatique (ENAM).
-- [x] Politique CORS enregistrée : origines `https://stream24.pages.dev` et `http://localhost:3000`, méthodes `PUT`, `GET`, `HEAD`, en-tête `content-type`, `ETag` exposé, 6000 s.
+- [x] Politique CORS enregistrée : origines `https://stream24-app.pages.dev` et `http://localhost:3000`, méthodes `PUT`, `GET`, `HEAD`, en-tête `content-type`, `ETag` exposé, 6000 s.
+- [x] Projet Pages `stream24-app` créé depuis GitHub (`jonet10/24sou24`, branche `main`), build et déploiement réussis sur `https://stream24-app.pages.dev`, avec les trois variables `NEXT_PUBLIC_*` compilées.
+- [x] Déploiements automatiques Pages désactivés (production et preview) ; le projet reste connecté à Git pour des builds manuels validés.
 - [ ] Token API R2 (lecture/écriture sur ce bucket) à créer par le propriétaire et à renseigner uniquement dans `.dev.vars` / `wrangler secret put`.
 
 ## 1. Supabase
@@ -51,8 +53,8 @@ select public.reserve_egress('<ADMIN_UUID>', 1099511627776) as doit_etre_faux;
 
 Dans **Authentication → URL Configuration** :
 
-- Site URL = `https://stream24.pages.dev` ;
-- Redirect URLs = `https://stream24.pages.dev/callback` et `https://stream24-api.jftv1468.workers.dev/api/youtube/oauth/callback` ;
+- Site URL = `https://stream24-app.pages.dev` ;
+- Redirect URLs = `https://stream24-app.pages.dev/callback` et `https://stream24-api.jftv1468.workers.dev/api/youtube/oauth/callback` ;
 - promouvoir l’administrateur après inscription :
 
 ```sql
@@ -101,7 +103,7 @@ Le bucket `stream24-videos` et sa politique CORS sont déjà en place. Il reste 
 ```json
 [
   {
-    "AllowedOrigins": ["https://stream24.pages.dev", "http://localhost:3000"],
+    "AllowedOrigins": ["https://stream24-app.pages.dev", "http://localhost:3000"],
     "AllowedMethods": ["PUT", "GET", "HEAD"],
     "AllowedHeaders": ["content-type"],
     "ExposeHeaders": ["ETag"],
@@ -119,8 +121,8 @@ Le bucket reste privé : les lectures passent par `/api/media/:id` avec une URL 
 ```toml
 [vars]
 ENVIRONMENT = "production"
-ALLOWED_ORIGINS = "https://stream24.pages.dev"
-FRONTEND_URL = "https://stream24.pages.dev"
+ALLOWED_ORIGINS = "https://stream24-app.pages.dev"
+FRONTEND_URL = "https://stream24-app.pages.dev"
 ```
 
    Pour développer en local avec ces valeurs, lancer le frontend sur un domaine autorisé ou remplacer temporairement ces deux variables. Le déploiement reste manuel.
@@ -143,7 +145,7 @@ curl https://stream24-api.jftv1468.workers.dev/health
 
 `GET /health` doit afficher `status: "ok"` avec `supabase`, `r2`, `vps`, `youtubeOAuth`, `encryption` et `stripe` tous à `true`. Tant qu’un élément manque, l’API refuse les opérations sensibles avec `CONFIG_MISSING`.
 
-> Un check GitHub « Workers Builds: 24sou24 » apparaît sur les pushes. Vérifier dans Cloudflare qu’il ne déploie pas un Worker obsolète ou avec les variables de développement ; le déploiement de référence reste `npx wrangler deploy` depuis `apps/worker`.
+> Le check GitHub « Workers Builds: 24sou24 » a été désactivé dans le dashboard : un push ne déclenche plus de déploiement Worker. Le déploiement de référence reste `npx wrangler deploy` depuis `apps/worker`.
 
 ## 5. Stripe
 
@@ -161,21 +163,24 @@ curl https://stream24-api.jftv1468.workers.dev/health
 1. Activer **YouTube Data API v3**.
 2. Créer un *OAuth client ID* de type Web application.
 3. Ajouter l’URI autorisée `https://stream24-api.jftv1468.workers.dev/api/youtube/oauth/callback`.
-4. Ajouter `https://stream24.pages.dev` comme origine autorisée si demandé.
+4. Ajouter `https://stream24-app.pages.dev` comme origine autorisée si demandé.
 5. Passer l’application OAuth en production ou ajouter les comptes de test.
 6. Connecter une chaîne depuis l’interface, puis vérifier que les jetons sont chiffrés dans `youtube_channel_tokens` et qu’aucun secret n’est renvoyé au navigateur.
 
 ## 7. Pages (frontend)
 
-1. Workers & Pages → Create → Pages → importer `https://github.com/jonet10/24sou24.git`.
-2. Preset : **Next.js (Static HTML Export)**.
-3. Build command : `npm run build -w @stream24/web` ; output : `apps/web/out`.
-4. Variables :
+Le projet `stream24-app` est créé depuis `https://github.com/jonet10/24sou24.git` et déployé sur `https://stream24-app.pages.dev`. Le nom `stream24` étant déjà pris mondialement, Cloudflare proposait `stream24-55w.pages.dev` ; le nom retenu est donc `stream24-app`.
+
+1. Preset : **Next.js (Static HTML Export)** ; branche de production `main`.
+2. Build command : `npm run build -w @stream24/web` ; output : `apps/web/out`.
+3. Variables Production déjà renseignées et compilées lors du build de référence `6c777bdd` (statut `success`) :
    - `NEXT_PUBLIC_SUPABASE_URL`
-   - `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (ou `NEXT_PUBLIC_SUPABASE_ANON_KEY`)
+   - `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`
    - `NEXT_PUBLIC_WORKER_API_URL` = `https://stream24-api.jftv1468.workers.dev`
-5. Si un domaine personnalisé est utilisé pour le Worker, l’ajouter à `connect-src` **et** `media-src` dans `apps/web/public/_headers`. Le fichier est copié dans `out/` à chaque build.
-6. Vérifier : redirection non authentifiée vers `/login`, tableau de bord, `/settings → Gérer mon abonnement`, page `/abonnement`, lecture d’une vidéo de test.
+4. Le premier déploiement avait été fait avant l’ajout des variables ; un build a été relancé via un deploy hook temporaire, depuis supprimé (vérifié via l’API : 0 hook). Les valeurs publiques sont bien présentes dans les chunks du site déployé.
+5. Les déploiements automatiques de la branche `main` et des branches de preview sont désactivés (`production_deployments_enabled: false`, `preview_deployment_setting: none`) : un push ne redéploie pas le site. Le projet reste connecté à Git ; relancer un build manuellement depuis le dashboard quand c’est validé.
+6. Si un domaine personnalisé est utilisé pour le Worker, l’ajouter à `connect-src` **et** `media-src` dans `apps/web/public/_headers`. Le fichier est copié dans `out/` à chaque build.
+7. Vérifier : redirection non authentifiée vers `/login`, tableau de bord, `/settings → Gérer mon abonnement`, page `/abonnement`, lecture d’une vidéo de test.
 
 ## 8. VPSFree / FFmpeg
 

@@ -6,8 +6,8 @@ compatibility_flags = ["nodejs_compat"]
 # Aucune valeur secrète dans ce fichier : utiliser `wrangler secret put <NOM>`.
 [vars]
 ENVIRONMENT = "production"
-ALLOWED_ORIGINS = "https://stream24.pages.dev"
-FRONTEND_URL = "https://stream24.pages.dev"
+ALLOWED_ORIGINS = "https://stream24-app.pages.dev"
+FRONTEND_URL = "https://stream24-app.pages.dev"
 
 [[r2_buckets]]
 binding = "VIDEOS_BUCKET"
