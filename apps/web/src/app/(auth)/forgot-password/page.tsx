@@ -31,7 +31,7 @@ export default function ForgotPasswordPage() {
 
     setLoading(true);
     const { error: resetError } = await client.auth.resetPasswordForEmail(parsed.data, {
-      redirectTo: `${window.location.origin}/auth/callback?type=recovery`,
+      redirectTo: `${window.location.origin}/callback?type=recovery`,
     });
     setLoading(false);
 

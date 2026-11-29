@@ -66,8 +66,10 @@ Ces migrations créent :
 
 Dans Supabase → Authentication → URL Configuration, ajouter :
 
-- `http://localhost:3000/auth/callback`
-- `https://stream24-app.pages.dev/auth/callback`
+- `http://localhost:3000/**`
+- `https://stream24-app.pages.dev/**`
+
+La route réelle de confirmation est `/callback` (le dossier `(auth)` est un groupe de routes et ne fait pas partie de l’URL).
 
 ## Développement
 

@@ -41,7 +41,7 @@ export default function RegisterPage() {
     const { data, error: authError } = await client.auth.signUp({
       ...parsed.data,
       options: {
-        emailRedirectTo: `${window.location.origin}/auth/callback`,
+        emailRedirectTo: `${window.location.origin}/callback`,
         data: { full_name: parsed.data.fullName ?? null },
       },
     });
