@@ -149,7 +149,7 @@ npx wrangler secret put STRIPE_PRICE_BUSINESS
 npx wrangler deploy
 ```
 
-Configurer le bucket R2 (`stream24-videos`) et son CORS pour autoriser les PUT depuis le domaine Pages, par exemple :
+Le bucket R2 `stream24-videos` est créé et son CORS autorise les PUT depuis le domaine Pages :
 
 ```json
 [

@@ -20,7 +20,10 @@ Ce document décrit l’ordre d’exécution **manuel**. Aucune commande ci-dess
 
 - [x] Namespace KV `STREAM24_RATE_LIMIT` créé : ID `7b2b5dc317da4a1ca4ac9ce60929e41c`, reporté dans `apps/worker/wrangler.toml`.
 - [x] Build automatique Workers (intégration GitHub sur le Worker `24sou24`) désactivé : « Pushes to the production branch don't start builds ». Les builds manuels restent possibles ; le déploiement de référence est manuel via `npx wrangler deploy`.
-- [ ] Abonnement R2 (gratuit, $0 dû) non finalisé : le formulaire exige une adresse de facturation à saisir par le propriétaire du compte dans le navigateur. Le bucket `stream24-videos` reste à créer après activation.
+- [x] Abonnement R2 activé avec la carte déjà enregistrée sur le compte ($0 dû, aucun achat payant).
+- [x] Bucket `stream24-videos` créé : privé, classe Standard, localisation automatique (ENAM).
+- [x] Politique CORS enregistrée : origines `https://stream24.pages.dev` et `http://localhost:3000`, méthodes `PUT`, `GET`, `HEAD`, en-tête `content-type`, `ETag` exposé, 6000 s.
+- [ ] Token API R2 (lecture/écriture sur ce bucket) à créer par le propriétaire et à renseigner uniquement dans `.dev.vars` / `wrangler secret put`.
 
 ## 1. Supabase
 
@@ -93,7 +96,7 @@ npx wrangler kv namespace create STREAM24_RATE_LIMIT
 
 L’ID n’est pas un secret, mais il doit être correct avant le déploiement : sans lui, les limites de débit ne fonctionnent pas.
 
-Créer le bucket `stream24-videos` et un token API R2 avec lecture/écriture sur ce bucket. Configurer son CORS pour autoriser uniquement les origines Pages et localhost en développement :
+Le bucket `stream24-videos` et sa politique CORS sont déjà en place. Il reste à créer un token API R2 avec lecture/écriture sur ce bucket (valeur secrète, à ne jamais coller ici). La configuration appliquée est :
 
 ```json
 [
