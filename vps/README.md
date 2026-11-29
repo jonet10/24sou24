@@ -40,6 +40,16 @@ sudo journalctl -u stream24-agent -f
 
 L'unité applique `NoNewPrivileges`, `PrivateTmp`, `ProtectProc=invisible`, `RestrictSUIDSGID`, `ProtectSystem=strict` et des limites CPU/RAM.
 
+## PC local (sans VPS)
+
+Sur Windows, le même agent peut tourner directement sur le poste de travail. Le script lit `VPS_SYNC_SECRET` depuis `apps/worker/.dev.vars` sans l’afficher :
+
+```powershell
+powershell -ExecutionPolicy Bypass -File vps\run-local.ps1
+```
+
+Le PC doit rester allumé et disposer d’un upload stable. Aucun port n’est ouvert ; les connexions partent vers le Worker.
+
 ## Tests
 
 ```sh

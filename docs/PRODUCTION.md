@@ -209,7 +209,7 @@ Le projet `stream24-app` est créé depuis `https://github.com/jonet10/24sou24.g
 Suivre [`vps/README.md`](../vps/README.md) :
 
 - utilisateur non-root, FFmpeg installé, aucun port entrant ouvert ;
-- copier les fichiers `vps/agent.py`, `vps/engine.py` et la configuration ;
+- copier les fichiers `vps/stream24_agent.py`, `vps/engine.py` et la configuration ;
 - renseigner l’URL du Worker et le même `VPS_SYNC_SECRET` que le Worker ;
 - installer l’unité systemd, puis confirmer que `/api/vps/sync` reçoit un heartbeat avec `engine_available: true` ;
 - lancer une vraie diffusion YouTube de test. Le statut `En direct` ne doit apparaître qu’après confirmation FFmpeg et heartbeat frais (< 30 s). Ne jamais simuler une diffusion.
