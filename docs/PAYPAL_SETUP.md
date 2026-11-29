@@ -7,12 +7,15 @@ Ce guide complète [`PRODUCTION.md`](PRODUCTION.md). Aucune valeur secrète ne d
 - [x] Code Worker/frontend adapté à PayPal.
 - [x] Secrets déjà disponibles envoyés au Worker `stream24-api` (11 secrets, noms seulement affichés).
 - [x] Migration `0006` créée dans le dépôt.
-- [ ] Migration `0006` appliquée à Supabase : la RPC renvoie encore l’ancien contrat (`provider` absent).
+- [x] Migration `0006` appliquée à Supabase et vérifiée : la RPC renvoie `Provider: paypal`.
+- [x] URLs d’auth Supabase corrigées : Site URL `https://stream24-app.pages.dev`, redirect URLs `https://stream24-app.pages.dev/**` et `http://localhost:3000/**`.
 - [ ] Identifiants PayPal renseignés dans `.dev.vars`.
 - [ ] Worker déployé avec le nouveau code.
 - [ ] Test sandbox effectué.
 
 > Le Worker `stream24-api` existe désormais avec ses secrets, mais le code n’a pas été déployé : `/health` renvoie donc 404 tant que `npx wrangler deploy` n’a pas été lancé. Le déploiement reste manuel et doit être validé explicitement.
+
+> Un lien de réinitialisation déjà reçu pointait vers `http://localhost:3000` et contenait un jeton de session réel dans son fragment. Ne pas l’utiliser : demander un nouvel e-mail maintenant que la configuration d’URL est corrigée.
 
 ## 1. Régénérer le secret PayPal exposé
 

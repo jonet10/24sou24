@@ -29,7 +29,7 @@ Ce document décrit l’ordre d’exécution **manuel**. Aucune commande ci-dess
 
 ## 1. Supabase
 
-Les migrations `0001` → `0005` ont déjà été appliquées au projet de développement via l’éditeur SQL. Appliquer ensuite `0006_paypal_billing.sql` avant d’activer les abonnements. Pour un projet neuf, appliquer les six migrations dans l’ordre, puis vérifier :
+Les migrations `0001` → `0005` ont déjà été appliquées au projet de développement via l’éditeur SQL. La migration `0006_paypal_billing.sql` a ensuite été appliquée et vérifiée (`get_billing_status()` renvoie `provider = 'paypal'`). Pour un projet neuf, appliquer les six migrations dans l’ordre, puis vérifier :
 
 ```sql
 -- Aucune table utilisateur ne doit être sans RLS.
@@ -54,7 +54,7 @@ select public.reserve_egress('<ADMIN_UUID>', 1099511627776) as doit_etre_faux;
 Dans **Authentication → URL Configuration** :
 
 - Site URL = `https://stream24-app.pages.dev` ;
-- Redirect URLs = `https://stream24-app.pages.dev/callback` et `https://stream24-api.jftv1468.workers.dev/api/youtube/oauth/callback` ;
+- Redirect URLs = `https://stream24-app.pages.dev/**` et `http://localhost:3000/**` (le callback Google `https://stream24-api.jftv1468.workers.dev/api/youtube/oauth/callback` se déclare dans Google Cloud, pas ici) ;
 - promouvoir l’administrateur après inscription :
 
 ```sql
