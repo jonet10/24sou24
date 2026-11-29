@@ -27,6 +27,7 @@ packages/shared/ Types et schémas Zod partagés
 supabase/migrations/0001_initial_schema.sql
                 0002_video_import_errors.sql
                 0003_stream_usage_runs.sql
+                0004_explicit_grants.sql
 vps/             Agent Linux + moteur FFmpeg + unité systemd
 docs/            Architecture
 ```
@@ -49,7 +50,7 @@ Renseignez les fichiers `.env.local` et `.dev.vars` avec vos propres valeurs. **
 
 ## Base de données
 
-Appliquer dans l'ordre [`0001_initial_schema.sql`](supabase/migrations/0001_initial_schema.sql), [`0002_video_import_errors.sql`](supabase/migrations/0002_video_import_errors.sql) puis [`0003_stream_usage_runs.sql`](supabase/migrations/0003_stream_usage_runs.sql) dans l'éditeur SQL Supabase (ou `supabase db push`).
+Appliquer dans l'ordre [`0001_initial_schema.sql`](supabase/migrations/0001_initial_schema.sql), [`0002_video_import_errors.sql`](supabase/migrations/0002_video_import_errors.sql), [`0003_stream_usage_runs.sql`](supabase/migrations/0003_stream_usage_runs.sql) puis [`0004_explicit_grants.sql`](supabase/migrations/0004_explicit_grants.sql) dans l'éditeur SQL Supabase (ou `supabase db push`).
 
 Ces migrations créent :
 
@@ -57,6 +58,7 @@ Ces migrations créent :
 - les tables secrètes `youtube_channel_tokens` et `stream_secrets` (aucun droit `SELECT` pour `authenticated`) ;
 - les index, triggers `updated_at`, la création automatique de profil et la fonction `get_dashboard_stats()` ;
 - le champ `videos.error_message` pour les raisons d'échec d'import et `usage_records.run_id` pour compter les minutes une seule fois par exécution ;
+- les droits explicites `authenticated` / `service_role` nécessaires lorsque le projet n'a pas les grants par défaut du schéma `public`.
 - les politiques RLS : chaque utilisateur ne voit que ses propres données, les administrateurs sont vérifiés via `is_admin()`.
 
 Dans Supabase → Authentication → URL Configuration, ajouter :
@@ -84,7 +86,7 @@ python3 -m unittest discover -s vps/tests -v   # ou `py -3 -m unittest ...` sur 
 
 ## Application des migrations Supabase
 
-Le CLI est configuré dans `supabase/config.toml` (project_id `urxmhyxrmwoyvzxdsntx`). Pour appliquer les 3 migrations sur le projet distant :
+Le CLI est configuré dans `supabase/config.toml` (project_id `urxmhyxrmwoyvzxdsntx`). Pour appliquer les 4 migrations sur le projet distant :
 
 ```sh
 supabase login                                   # une seule fois, ou remplacer SUPABASE_ACCESS_TOKEN par un vrai token sbp_...
@@ -92,7 +94,7 @@ supabase link --project-ref urxmhyxrmwoyvzxdsntx # demande le mot de passe DB, �
 supabase db push
 ```
 
-Le mot de passe de la base ne doit jamais être collé dans un chat ni commité. Si le CLI n'est pas utilisable, ouvrir **Supabase → SQL Editor** et exécuter dans l'ordre les fichiers `supabase/migrations/0001_initial_schema.sql`, `0002_video_import_errors.sql`, `0003_stream_usage_runs.sql`.
+Le mot de passe de la base ne doit jamais être collé dans un chat ni commité. Si le CLI n'est pas utilisable, ouvrir **Supabase → SQL Editor** et exécuter dans l'ordre les fichiers `0001_initial_schema.sql`, `0002_video_import_errors.sql`, `0003_stream_usage_runs.sql`, `0004_explicit_grants.sql`.
 
 Vérifier ensuite dans **Authentication → URL Configuration** : Site URL = domaine Pages, Redirect URLs = `<domaine Pages>/callback` et `<domaine Worker>/api/youtube/oauth/callback`. Promouvoir le premier admin après inscription :
 

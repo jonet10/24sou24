@@ -17,23 +17,6 @@ begin
 end;
 $$;
 
--- SECURITY DEFINER évite une récursion de la RLS de profiles lors des contrôles admin.
-create or replace function public.is_admin(p_user_id uuid)
-returns boolean
-language sql
-stable
-security definer
-set search_path = public
-as $$
-  select exists (
-    select 1 from public.profiles
-    where id = p_user_id and role = 'admin'
-  );
-$$;
-
-revoke all on function public.is_admin(uuid) from public;
-grant execute on function public.is_admin(uuid) to authenticated, service_role;
-
 -- ---------------------------------------------------------------------------
 -- 1. profiles
 -- ---------------------------------------------------------------------------
@@ -52,6 +35,24 @@ create table if not exists public.profiles (
 );
 
 create index if not exists profiles_role_idx on public.profiles (role);
+
+-- SECURITY DEFINER évite une récursion de la RLS de profiles lors des contrôles admin.
+-- Déclarée après la table profiles : un corps `language sql` est validé à la création.
+create or replace function public.is_admin(p_user_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1 from public.profiles
+    where id = p_user_id and role = 'admin'
+  );
+$$;
+
+revoke all on function public.is_admin(uuid) from public;
+grant execute on function public.is_admin(uuid) to authenticated, service_role;
 
 drop trigger if exists profiles_updated_at on public.profiles;
 create trigger profiles_updated_at before update on public.profiles
