@@ -17,6 +17,18 @@ if (-not (Test-Path $EnvFile)) {
 $lines = Get-Content $EnvFile
 $count = 0
 
+# Les variables publiques déjà définies dans wrangler.toml ne doivent pas être
+# envoyées comme secrets (Cloudflare refuserait le nom avec code 10053).
+$plainVars = @()
+if (Test-Path 'wrangler.toml') {
+  $inVars = $false
+  foreach ($configLine in Get-Content 'wrangler.toml') {
+    if ($configLine.Trim() -eq '[vars]') { $inVars = $true; continue }
+    if ($inVars -and $configLine.Trim().StartsWith('[')) { $inVars = $false }
+    if ($inVars -and $configLine -match '^\s*([A-Z0-9_]+)\s*=') { $plainVars += $Matches[1] }
+  }
+}
+
 foreach ($line in $lines) {
   $trimmed = $line.Trim()
   if (-not $trimmed -or $trimmed.StartsWith('#')) { continue }
@@ -28,6 +40,7 @@ foreach ($line in $lines) {
   $value = $trimmed.Substring($separator + 1).Trim()
 
   if ($name -notmatch '^[A-Z0-9_]+$' -or -not $value) { continue }
+  if ($plainVars -contains $name) { continue }
 
   Write-Host "Envoi de $name..."
   $value | npx wrangler secret put $name --name $WorkerName
