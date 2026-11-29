@@ -66,7 +66,7 @@ Ces migrations créent :
 Dans Supabase → Authentication → URL Configuration, ajouter :
 
 - `http://localhost:3000/auth/callback`
-- `https://VOTRE-SITE.pages.dev/auth/callback`
+- `https://stream24.pages.dev/auth/callback`
 
 ## Développement
 
@@ -145,8 +145,7 @@ npx wrangler secret put STRIPE_SECRET_KEY
 npx wrangler secret put STRIPE_WEBHOOK_SECRET
 npx wrangler secret put STRIPE_PRICE_PRO
 npx wrangler secret put STRIPE_PRICE_BUSINESS
-npx wrangler kv namespace create STREAM24_RATE_LIMIT
-# remplacer l'id fictif dans wrangler.toml par l'id retourné
+# le namespace STREAM24_RATE_LIMIT existe déjà (id 7b2b5dc317da4a1ca4ac9ce60929e41c dans wrangler.toml)
 npx wrangler deploy
 ```
 
@@ -155,7 +154,7 @@ Configurer le bucket R2 (`stream24-videos`) et son CORS pour autoriser les PUT d
 ```json
 [
   {
-    "AllowedOrigins": ["https://votre-site.pages.dev", "http://localhost:3000"],
+    "AllowedOrigins": ["https://stream24.pages.dev", "http://localhost:3000"],
     "AllowedMethods": ["PUT", "GET", "HEAD"],
     "AllowedHeaders": ["content-type"],
     "ExposeHeaders": ["ETag"],
@@ -207,7 +206,7 @@ La page **Paramètres → Gérer mon abonnement** (`/abonnement`) affiche l'offr
 | `GET /api/youtube/oauth/callback` | Échange le code, lit la chaîne, chiffre les jetons AES-GCM et redirige vers Pages |
 | `POST /api/youtube/channels/:id/revoke` | Révoque le jeton chez Google puis supprime les secrets locaux |
 
-Dans Google Cloud Console : activer **YouTube Data API v3**, créer un **OAuth client ID** (Web application) et ajouter comme URI de redirection autorisée `https://VOTRE-WORKER.workers.dev/api/youtube/oauth/callback`. Le `FRONTEND_URL` du Worker doit pointer vers le site Pages.
+Dans Google Cloud Console : activer **YouTube Data API v3**, créer un **OAuth client ID** (Web application) et ajouter comme URI de redirection autorisée `https://stream24-api.jftv1468.workers.dev/api/youtube/oauth/callback`. Le `FRONTEND_URL` du Worker doit pointer vers le site Pages.
 
 ### Routes diffusions, VPS et administration
 

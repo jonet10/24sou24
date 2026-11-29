@@ -6,15 +6,21 @@ Ce document décrit l’ordre d’exécution **manuel**. Aucune commande ci-dess
 
 | Élément | Valeur à définir | Utilisé par |
 | --- | --- | --- |
-| Domaine Pages | `https://<site>.pages.dev` ou domaine personnalisé | `FRONTEND_URL`, `ALLOWED_ORIGINS`, CSP, Supabase Auth, Stripe |
-| Domaine Worker | `https://<worker>.<sub>.workers.dev` ou domaine personnalisé | `NEXT_PUBLIC_WORKER_API_URL`, OAuth Google, webhook Stripe, CSP |
-| Bucket R2 | `stream24-videos` (ou modifier `wrangler.toml`) | Worker + VPS |
-| Compte Cloudflare | Account ID visible dans le dashboard | Wrangler, credentials R2 |
+| Domaine Pages | `https://stream24.pages.dev` | `FRONTEND_URL`, `ALLOWED_ORIGINS`, CSP, Supabase Auth, Stripe |
+| Domaine Worker | `https://stream24-api.jftv1468.workers.dev` | `NEXT_PUBLIC_WORKER_API_URL`, OAuth Google, webhook Stripe, CSP |
+| Bucket R2 | `stream24-videos` | Worker + VPS |
+| Compte Cloudflare | `939245182a936ed14db4077d7d6d2054` (sous-domaine `jftv1468.workers.dev`) | Wrangler, credentials R2 |
 | Stripe | Price IDs `pro` / `business`, webhook secret, mode test puis live | Worker uniquement |
 | Google OAuth | Client ID / secret, URI de redirection du Worker | Worker uniquement |
 | VPSFree | Hôte, utilisateur non-root, FFmpeg installé, secret partagé | Agent + Worker |
 
-> Un token Cloudflare fourni pendant la session a été rejeté par `GET /user/tokens/verify` avec `Invalid API Token`. Il faut en générer un nouveau (section 2) ; ne pas le réutiliser.
+> Un token Cloudflare fourni pendant la session a été rejeté par `GET /user/tokens/verify` avec `Invalid API Token`. Il faut en générer un nouveau (section 2) ; ne pas le réutiliser. Le compte est en revanche connecté dans le navigateur, ce qui a permis les préparatifs ci-dessous.
+
+## État des préparatifs Cloudflare
+
+- [x] Namespace KV `STREAM24_RATE_LIMIT` créé : ID `7b2b5dc317da4a1ca4ac9ce60929e41c`, reporté dans `apps/worker/wrangler.toml`.
+- [x] Build automatique Workers (intégration GitHub sur le Worker `24sou24`) désactivé : « Pushes to the production branch don't start builds ». Les builds manuels restent possibles ; le déploiement de référence est manuel via `npx wrangler deploy`.
+- [ ] Abonnement R2 (gratuit, $0 dû) non finalisé : le formulaire exige une adresse de facturation à saisir par le propriétaire du compte dans le navigateur. Le bucket `stream24-videos` reste à créer après activation.
 
 ## 1. Supabase
 
@@ -42,8 +48,8 @@ select public.reserve_egress('<ADMIN_UUID>', 1099511627776) as doit_etre_faux;
 
 Dans **Authentication → URL Configuration** :
 
-- Site URL = domaine Pages ;
-- Redirect URLs = `<domaine Pages>/callback` et `<domaine Worker>/api/youtube/oauth/callback` ;
+- Site URL = `https://stream24.pages.dev` ;
+- Redirect URLs = `https://stream24.pages.dev/callback` et `https://stream24-api.jftv1468.workers.dev/api/youtube/oauth/callback` ;
 - promouvoir l’administrateur après inscription :
 
 ```sql
@@ -78,19 +84,21 @@ npx wrangler whoami
 
 ## 3. KV et R2
 
+Le namespace `STREAM24_RATE_LIMIT` existe déjà (ID `7b2b5dc317da4a1ca4ac9ce60929e41c`) et est renseigné dans `apps/worker/wrangler.toml`. Pour un compte neuf :
+
 ```sh
 cd apps/worker
 npx wrangler kv namespace create STREAM24_RATE_LIMIT
 ```
 
-Reporter l’ID retourné dans `apps/worker/wrangler.toml` à la place de `00000000000000000000000000000000`. L’ID n’est pas un secret, mais il doit être correct avant le déploiement : sans lui, les limites de débit ne fonctionnent pas.
+L’ID n’est pas un secret, mais il doit être correct avant le déploiement : sans lui, les limites de débit ne fonctionnent pas.
 
 Créer le bucket `stream24-videos` et un token API R2 avec lecture/écriture sur ce bucket. Configurer son CORS pour autoriser uniquement les origines Pages et localhost en développement :
 
 ```json
 [
   {
-    "AllowedOrigins": ["https://<site>.pages.dev", "http://localhost:3000"],
+    "AllowedOrigins": ["https://stream24.pages.dev", "http://localhost:3000"],
     "AllowedMethods": ["PUT", "GET", "HEAD"],
     "AllowedHeaders": ["content-type"],
     "ExposeHeaders": ["ETag"],
@@ -103,14 +111,16 @@ Le bucket reste privé : les lectures passent par `/api/media/:id` avec une URL 
 
 ## 4. Worker : variables, secrets, déploiement
 
-1. Dans `apps/worker/wrangler.toml`, remplacer les valeurs de `[vars]` :
+1. `apps/worker/wrangler.toml` contient déjà les valeurs de production retenues :
 
 ```toml
 [vars]
 ENVIRONMENT = "production"
-ALLOWED_ORIGINS = "https://<site>.pages.dev"
-FRONTEND_URL = "https://<site>.pages.dev"
+ALLOWED_ORIGINS = "https://stream24.pages.dev"
+FRONTEND_URL = "https://stream24.pages.dev"
 ```
+
+   Pour développer en local avec ces valeurs, lancer le frontend sur un domaine autorisé ou remplacer temporairement ces deux variables. Le déploiement reste manuel.
 
 2. Renseigner `apps/worker/.dev.vars` (ignoré par Git) avec les vraies valeurs : `SUPABASE_*`, `R2_*`, `GOOGLE_CLIENT_*`, `STRIPE_*`, `VPS_SYNC_SECRET`. Régénérer des valeurs **différentes du local** pour `SECRETS_ENCRYPTION_KEY`, `MEDIA_SIGNING_KEY` et `VPS_SYNC_SECRET` (chaînes aléatoires longues). Si des secrets ont déjà circulé dans un chat, les faire pivoter ici aussi.
 
@@ -125,7 +135,7 @@ powershell -ExecutionPolicy Bypass -File scripts/push-secrets.ps1
 
 ```sh
 npx wrangler deploy
-curl https://<worker>/health
+curl https://stream24-api.jftv1468.workers.dev/health
 ```
 
 `GET /health` doit afficher `status: "ok"` avec `supabase`, `r2`, `vps`, `youtubeOAuth`, `encryption` et `stripe` tous à `true`. Tant qu’un élément manque, l’API refuse les opérations sensibles avec `CONFIG_MISSING`.
@@ -135,7 +145,7 @@ curl https://<worker>/health
 ## 5. Stripe
 
 1. Créer les prix récurrents (mode test puis production) et noter les IDs dans `STRIPE_PRICE_PRO` / `STRIPE_PRICE_BUSINESS`.
-2. Déclarer le webhook `https://<worker>/api/billing/webhook` avec :
+2. Déclarer le webhook `https://stream24-api.jftv1468.workers.dev/api/billing/webhook` avec :
    - `checkout.session.completed`
    - `customer.subscription.updated`
    - `customer.subscription.deleted`
@@ -147,8 +157,8 @@ curl https://<worker>/health
 
 1. Activer **YouTube Data API v3**.
 2. Créer un *OAuth client ID* de type Web application.
-3. Ajouter l’URI autorisée `https://<worker>/api/youtube/oauth/callback`.
-4. Ajouter le domaine Pages comme origine autorisée si demandé.
+3. Ajouter l’URI autorisée `https://stream24-api.jftv1468.workers.dev/api/youtube/oauth/callback`.
+4. Ajouter `https://stream24.pages.dev` comme origine autorisée si demandé.
 5. Passer l’application OAuth en production ou ajouter les comptes de test.
 6. Connecter une chaîne depuis l’interface, puis vérifier que les jetons sont chiffrés dans `youtube_channel_tokens` et qu’aucun secret n’est renvoyé au navigateur.
 
@@ -160,7 +170,7 @@ curl https://<worker>/health
 4. Variables :
    - `NEXT_PUBLIC_SUPABASE_URL`
    - `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (ou `NEXT_PUBLIC_SUPABASE_ANON_KEY`)
-   - `NEXT_PUBLIC_WORKER_API_URL` = domaine Worker
+   - `NEXT_PUBLIC_WORKER_API_URL` = `https://stream24-api.jftv1468.workers.dev`
 5. Si un domaine personnalisé est utilisé pour le Worker, l’ajouter à `connect-src` **et** `media-src` dans `apps/web/public/_headers`. Le fichier est copié dans `out/` à chaque build.
 6. Vérifier : redirection non authentifiée vers `/login`, tableau de bord, `/settings → Gérer mon abonnement`, page `/abonnement`, lecture d’une vidéo de test.
 
