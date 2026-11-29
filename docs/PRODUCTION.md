@@ -185,11 +185,19 @@ Le projet `stream24-app` est créé depuis `https://github.com/jonet10/24sou24.g
 
 1. Preset : **Next.js (Static HTML Export)** ; branche de production `main`.
 2. Build command : `npm run build -w @stream24/web` ; output : `apps/web/out`.
-3. Variables Production déjà renseignées et compilées lors du build de référence `6c777bdd` (statut `success`) :
-   - `NEXT_PUBLIC_SUPABASE_URL`
-   - `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`
-   - `NEXT_PUBLIC_WORKER_API_URL` = `https://stream24-api.jftv1468.workers.dev`
-4. Le premier déploiement avait été fait avant l’ajout des variables ; un build a été relancé via un deploy hook temporaire, depuis supprimé (vérifié via l’API : 0 hook). Les valeurs publiques sont bien présentes dans les chunks du site déployé.
+3. Variables publiques compilées au build (elles ne sont pas secrètes) : `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `NEXT_PUBLIC_WORKER_API_URL`.
+4. **Piège rencontré** : `.env.local` contenait `NEXT_PUBLIC_WORKER_API_URL=http://localhost:8787`, valeur figée dans l’export statique ; le site déployé appelait donc localhost. La correction est triple :
+   - `apps/web/.env.production.local` (ignoré par Git) fixe l’URL de production et est prioritaire sur `.env.local` lors de `next build` ;
+   - `workerBaseUrl()` dans `apps/web/src/lib/api.ts` a un défaut sûr vers `https://stream24-api.jftv1468.workers.dev` ;
+   - la commande reproductible est :
+
+   ```powershell
+   $env:NEXT_PUBLIC_WORKER_API_URL = 'https://stream24-api.jftv1468.workers.dev'
+   npm run build -w @stream24/web
+   npx wrangler pages deploy apps/web/out --project-name stream24-app --branch main
+   ```
+
+   Vérifier après build que `apps/web/out/_next/static/chunks/*.js` ne contient plus `localhost:8787`.
 5. Les déploiements automatiques de la branche `main` et des branches de preview sont désactivés (`production_deployments_enabled: false`, `preview_deployment_setting: none`) : un push ne redéploie pas le site. Le projet reste connecté à Git ; relancer un build manuellement depuis le dashboard quand c’est validé.
 6. Si un domaine personnalisé est utilisé pour le Worker, l’ajouter à `connect-src` **et** `media-src` dans `apps/web/public/_headers`. Le fichier est copié dans `out/` à chaque build.
 7. Vérifier : redirection non authentifiée vers `/login`, tableau de bord, `/settings → Gérer mon abonnement`, page `/abonnement`, lecture d’une vidéo de test.

@@ -12,9 +12,13 @@ export class WorkerApiError extends Error {
   }
 }
 
+// Export statique : la valeur est figée au build. Le défaut pointe vers le Worker
+// de production afin qu'un build sans variable d'environnement ne cible pas localhost.
+const DEFAULT_WORKER_API_URL = 'https://stream24-api.jftv1468.workers.dev';
+
 function workerBaseUrl(): string | null {
-  const url = process.env.NEXT_PUBLIC_WORKER_API_URL;
-  if (!url || url.includes('votre-domaine')) return null;
+  const url = process.env.NEXT_PUBLIC_WORKER_API_URL ?? DEFAULT_WORKER_API_URL;
+  if (!url || /votre-domaine|example|change[-_]?me/i.test(url)) return null;
   return url.replace(/\/$/, '');
 }
 
