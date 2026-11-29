@@ -126,7 +126,7 @@ Ne faire qu’après validation complète du flux sandbox et d’une vraie diffu
 
 - **VPS** : hôte + clé SSH absents. Sans agent, aucun heartbeat réel et aucun statut « En direct ».
 - **Google OAuth** : client ID/secret et URI de redirection `https://stream24-api.jftv1468.workers.dev/api/youtube/oauth/callback` à déclarer.
-- **Admin** : réinitialiser le mot de passe de `jftv1468@gmail.com` dans Supabase → Authentication → Users.
+- **Admin** : utiliser `https://stream24-app.pages.dev/forgot-password` avec `jftv1468@gmail.com`. Le lien envoyé depuis le dashboard Supabase pointe vers la racine avec un jeton en fragment que le client PKCE ne traite pas ; ne pas utiliser un lien déjà reçu dans un chat.
 - **Pages** : après validation, relancer un build manuel du projet `stream24-app` pour publier le code adapté à PayPal.
 
 Aucune commande de cette checklist ne doit être lancée automatiquement sans validation explicite.
