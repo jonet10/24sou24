@@ -1,6 +1,6 @@
 # STREAM24 — checklist de mise en production
 
-Ce document décrit l’ordre d’exécution **manuel**. Aucune commande ci-dessous ne doit être lancée automatiquement sans validation. Aucun secret réel ne doit être collé dans un chat, un commit ou un fichier suivi par Git : ils restent dans le terminal, dans `.dev.vars` (ignoré) ou dans `wrangler secret put`.
+Ce document décrit l’ordre d’exécution **manuel**. Aucune commande ci-dessous ne doit être lancée automatiquement sans validation. Aucun secret réel ne doit être collé dans un chat, un commit ou un fichier suivi par Git : ils restent dans le terminal, dans `.dev.vars` (ignoré) ou dans `wrangler secret put`. Si des secrets ont déjà circulé, appliquer d’abord [`SECRET_ROTATION.md`](SECRET_ROTATION.md).
 
 ## 0. Décisions à arrêter avant de commencer
 

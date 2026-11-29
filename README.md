@@ -106,7 +106,7 @@ update public.profiles set role = 'admin' where email = 'admin@exemple.com';
 
 ## Mise en production
 
-Suivre la checklist complète et ordonnée dans [`docs/PRODUCTION.md`](docs/PRODUCTION.md) : Supabase/RLS, token Cloudflare, KV, R2/CORS, secrets Worker, Stripe, OAuth Google, Pages, VPS/FFmpeg et acceptance finale. Aucun secret réel ne doit être collé dans un chat ni commité.
+Suivre la checklist complète et ordonnée dans [`docs/PRODUCTION.md`](docs/PRODUCTION.md) : Supabase/RLS, token Cloudflare, KV, R2/CORS, secrets Worker, Stripe, OAuth Google, Pages, VPS/FFmpeg et acceptance finale. Si des valeurs ont circulé dans un chat ou un ticket, appliquer [`docs/SECRET_ROTATION.md`](docs/SECRET_ROTATION.md) avant la mise en production. Aucun secret réel ne doit être collé dans un chat ni commité.
 
 ## Déploiement Cloudflare Pages (frontend)
 
