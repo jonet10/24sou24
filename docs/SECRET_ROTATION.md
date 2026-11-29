@@ -113,13 +113,14 @@ Procédure :
 5. Reconnecter les chaînes YouTube si `SECRETS_ENCRYPTION_KEY` a changé.
 6. Vérifier la lecture d’une vidéo (URL HMAC valable 5 minutes) et l’absence de secret dans les réponses API.
 
-## 6. Stripe
+## 6. PayPal
 
-1. Stripe → **Developers → API keys** : *Roll* la clé secrète exposée ; récupérer la nouvelle valeur dans le dashboard uniquement.
-2. Mettre à jour `STRIPE_SECRET_KEY` dans `.dev.vars` puis dans le Worker.
-3. Stripe → **Developers → Webhooks** → endpoint `https://stream24-api.jftv1468.workers.dev/api/billing/webhook` : régénérer le *signing secret* ; mettre à jour `STRIPE_WEBHOOK_SECRET`.
-4. Les *Price IDs* (`STRIPE_PRICE_PRO`, `STRIPE_PRICE_BUSINESS`) ne sont pas des secrets : les conserver tels quels.
-5. Vérifier en mode test : `POST /api/billing/checkout`, paiement test, réception du webhook, puis `GET /api/billing/status` avec `plan.code = "pro"`.
+1. **PayPal Developer Dashboard → Apps & Credentials → Sandbox/Live → STREAM24** : régénérer immédiatement tout secret déjà affiché dans un chat. Récupérer la nouvelle valeur uniquement dans le dashboard.
+2. Saisir le nouveau secret avec `powershell -ExecutionPolicy Bypass -File scripts/provision-paypal.ps1` (saisie masquée, écriture dans `.dev.vars` sans affichage).
+3. Mettre à jour `PAYPAL_CLIENT_SECRET` dans le Worker avec `scripts/push-secrets.ps1`, puis déployer manuellement.
+4. Vérifier que le webhook `https://stream24-api.jftv1468.workers.dev/api/billing/webhook` existe toujours et que `PAYPAL_WEBHOOK_ID` correspond à l’environnement utilisé.
+5. Les IDs de plans (`PAYPAL_PLAN_PRO`, `PAYPAL_PLAN_BUSINESS`) et le client ID ne sont pas des secrets ; les conserver tels quels.
+6. Vérifier en sandbox : `POST /api/billing/checkout`, approbation avec un compte acheteur sandbox, réception du webhook vérifié, puis `GET /api/billing/status` avec `plan.code = "pro"`.
 
 ## 7. Google OAuth
 

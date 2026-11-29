@@ -2,7 +2,7 @@
 
 Plateforme SaaS de diffusion vidéo en direct 24 h/24 et 7 j/7 vers YouTube Live.
 
-> **État : phases 1 à 10 terminées.** Authentification, tableau de bord, RLS, API Worker, vidéos (import R2 signé, aperçu, suppression), chaînes YouTube OAuth avec jetons chiffrés, diffusions pilotées par FFmpeg, états confirmés par heartbeat, journaux, administration, abonnements Stripe et quota d'egress mensuel sont en place. Voir [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md). Aucune diffusion n'est simulée : sans VPS, R2, YouTube ou secrets configurés, l'application affiche une erreur de configuration explicite.
+> **État : phases 1 à 10 terminées.** Authentification, tableau de bord, RLS, API Worker, vidéos (import R2 signé, aperçu, suppression), chaînes YouTube OAuth avec jetons chiffrés, diffusions pilotées par FFmpeg, états confirmés par heartbeat, journaux, administration, abonnements PayPal Subscriptions et quota d'egress mensuel sont en place. Voir [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md). Aucune diffusion n'est simulée : sans VPS, R2, YouTube ou secrets configurés, l'application affiche une erreur de configuration explicite.
 
 ## Architecture
 
@@ -29,6 +29,7 @@ supabase/migrations/0001_initial_schema.sql
                 0003_stream_usage_runs.sql
                 0004_explicit_grants.sql
                 0005_billing_and_egress.sql
+                 0006_paypal_billing.sql
 vps/             Agent Linux + moteur FFmpeg + unité systemd
 docs/            Architecture et checklist de production (PRODUCTION.md)
 ```
@@ -51,7 +52,7 @@ Renseignez les fichiers `.env.local` et `.dev.vars` avec vos propres valeurs. **
 
 ## Base de données
 
-Appliquer dans l'ordre [`0001_initial_schema.sql`](supabase/migrations/0001_initial_schema.sql), [`0002_video_import_errors.sql`](supabase/migrations/0002_video_import_errors.sql), [`0003_stream_usage_runs.sql`](supabase/migrations/0003_stream_usage_runs.sql), [`0004_explicit_grants.sql`](supabase/migrations/0004_explicit_grants.sql) puis [`0005_billing_and_egress.sql`](supabase/migrations/0005_billing_and_egress.sql) dans l'éditeur SQL Supabase (ou `supabase db push`).
+Appliquer dans l'ordre [`0001_initial_schema.sql`](supabase/migrations/0001_initial_schema.sql), [`0002_video_import_errors.sql`](supabase/migrations/0002_video_import_errors.sql), [`0003_stream_usage_runs.sql`](supabase/migrations/0003_stream_usage_runs.sql), [`0004_explicit_grants.sql`](supabase/migrations/0004_explicit_grants.sql) puis [`0005_billing_and_egress.sql`](supabase/migrations/0005_billing_and_egress.sql) et [`0006_paypal_billing.sql`](supabase/migrations/0006_paypal_billing.sql) dans l'éditeur SQL Supabase (ou `supabase db push`).
 
 Ces migrations créent :
 
@@ -60,7 +61,7 @@ Ces migrations créent :
 - les index, triggers `updated_at`, la création automatique de profil et la fonction `get_dashboard_stats()` ;
 - le champ `videos.error_message` pour les raisons d'échec d'import et `usage_records.run_id` pour compter les minutes une seule fois par exécution ;
 - les droits explicites `authenticated` / `service_role` nécessaires lorsque le projet n'a pas les grants par défaut du schéma `public` ;
-- `plans`, `subscriptions`, `payment_events`, la colonne `profiles.stripe_customer_id` et les RPC `get_billing_status()` / `reserve_egress()` ;
+- `plans`, `subscriptions`, `payment_events`, les colonnes PayPal (`profiles.paypal_customer_id`, `subscriptions.paypal_subscription_id`) et les RPC `get_billing_status()` / `reserve_egress()` ;
 - les politiques RLS : chaque utilisateur ne voit que ses propres données, les administrateurs sont vérifiés via `is_admin()`.
 
 Dans Supabase → Authentication → URL Configuration, ajouter :
@@ -88,7 +89,7 @@ python3 -m unittest discover -s vps/tests -v   # ou `py -3 -m unittest ...` sur 
 
 ## Application des migrations Supabase
 
-Le CLI est configuré dans `supabase/config.toml` (project_id `urxmhyxrmwoyvzxdsntx`). Pour appliquer les 5 migrations sur le projet distant :
+Le CLI est configuré dans `supabase/config.toml` (project_id `urxmhyxrmwoyvzxdsntx`). Pour appliquer les 6 migrations sur le projet distant :
 
 ```sh
 supabase login                                   # une seule fois, ou remplacer SUPABASE_ACCESS_TOKEN par un vrai token sbp_...
@@ -96,7 +97,7 @@ supabase link --project-ref urxmhyxrmwoyvzxdsntx # demande le mot de passe DB, �
 supabase db push
 ```
 
-Le mot de passe de la base ne doit jamais être collé dans un chat ni commité. Si le CLI n'est pas utilisable, ouvrir **Supabase → SQL Editor** et exécuter dans l'ordre les fichiers `0001_initial_schema.sql`, `0002_video_import_errors.sql`, `0003_stream_usage_runs.sql`, `0004_explicit_grants.sql`, `0005_billing_and_egress.sql`.
+Le mot de passe de la base ne doit jamais être collé dans un chat ni commité. Si le CLI n'est pas utilisable, ouvrir **Supabase → SQL Editor** et exécuter dans l'ordre les fichiers `0001_initial_schema.sql`, `0002_video_import_errors.sql`, `0003_stream_usage_runs.sql`, `0004_explicit_grants.sql`, `0005_billing_and_egress.sql`, `0006_paypal_billing.sql`.
 
 Vérifier ensuite dans **Authentication → URL Configuration** : Site URL = domaine Pages, Redirect URLs = `<domaine Pages>/callback` et `<domaine Worker>/api/youtube/oauth/callback`. Promouvoir le premier admin après inscription :
 
@@ -106,7 +107,7 @@ update public.profiles set role = 'admin' where email = 'admin@exemple.com';
 
 ## Mise en production
 
-Suivre la checklist complète et ordonnée dans [`docs/PRODUCTION.md`](docs/PRODUCTION.md) : Supabase/RLS, token Cloudflare, KV, R2/CORS, secrets Worker, Stripe, OAuth Google, Pages, VPS/FFmpeg et acceptance finale. Si des valeurs ont circulé dans un chat ou un ticket, appliquer [`docs/SECRET_ROTATION.md`](docs/SECRET_ROTATION.md) avant la mise en production. Aucun secret réel ne doit être collé dans un chat ni commité.
+Suivre la checklist complète et ordonnée dans [`docs/PRODUCTION.md`](docs/PRODUCTION.md) : Supabase/RLS, token Cloudflare, KV, R2/CORS, secrets Worker, PayPal, OAuth Google, Pages, VPS/FFmpeg et acceptance finale. Pour la finalisation PayPal, utiliser le guide dédié [`docs/PAYPAL_SETUP.md`](docs/PAYPAL_SETUP.md). Si des valeurs ont circulé dans un chat ou un ticket, appliquer [`docs/SECRET_ROTATION.md`](docs/SECRET_ROTATION.md) avant la mise en production. Aucun secret réel ne doit être collé dans un chat ni commité.
 
 ## Déploiement Cloudflare Pages (frontend)
 
@@ -119,7 +120,7 @@ Suivre la checklist complète et ordonnée dans [`docs/PRODUCTION.md`](docs/PROD
 
 ## Déploiement Cloudflare Worker (API)
 
-`apps/worker/.dev.vars` (ignoré par Git) contient déjà les valeurs publiques Supabase et 3 clés générées localement (`SECRETS_ENCRYPTION_KEY`, `MEDIA_SIGNING_KEY`, `VPS_SYNC_SECRET`). Compléter ce fichier avec `SUPABASE_SERVICE_ROLE_KEY`, `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` et les valeurs Stripe (`STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_PRO`, `STRIPE_PRICE_BUSINESS`), puis envoyer le tout d'un coup :
+`apps/worker/.dev.vars` (ignoré par Git) contient déjà les valeurs publiques Supabase et 3 clés générées localement (`SECRETS_ENCRYPTION_KEY`, `MEDIA_SIGNING_KEY`, `VPS_SYNC_SECRET`). Compléter ce fichier avec `SUPABASE_SERVICE_ROLE_KEY`, `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` et les valeurs PayPal (`PAYPAL_MODE`, `PAYPAL_CLIENT_ID`, `PAYPAL_CLIENT_SECRET`, `PAYPAL_WEBHOOK_ID`, `PAYPAL_PLAN_PRO`, `PAYPAL_PLAN_BUSINESS`), puis envoyer le tout d'un coup :
 
 ```sh
 cd apps/worker
@@ -141,10 +142,12 @@ npx wrangler secret put GOOGLE_CLIENT_SECRET
 npx wrangler secret put R2_ACCOUNT_ID
 npx wrangler secret put R2_ACCESS_KEY_ID
 npx wrangler secret put R2_SECRET_ACCESS_KEY
-npx wrangler secret put STRIPE_SECRET_KEY
-npx wrangler secret put STRIPE_WEBHOOK_SECRET
-npx wrangler secret put STRIPE_PRICE_PRO
-npx wrangler secret put STRIPE_PRICE_BUSINESS
+npx wrangler secret put PAYPAL_MODE
+npx wrangler secret put PAYPAL_CLIENT_ID
+npx wrangler secret put PAYPAL_CLIENT_SECRET
+npx wrangler secret put PAYPAL_WEBHOOK_ID
+npx wrangler secret put PAYPAL_PLAN_PRO
+npx wrangler secret put PAYPAL_PLAN_BUSINESS
 # le namespace STREAM24_RATE_LIMIT existe déjà (id 7b2b5dc317da4a1ca4ac9ce60929e41c dans wrangler.toml)
 npx wrangler deploy
 ```
@@ -165,7 +168,7 @@ Le bucket R2 `stream24-videos` est créé et son CORS autorise les PUT depuis le
 
 Les credentials R2 ne servent qu'au Worker pour signer les URL ; ils ne sont jamais envoyés au navigateur. La lecture passe par `/api/media/:id` avec une URL HMAC valable 5 minutes, signée par `MEDIA_SIGNING_KEY`.
 
-`GET /health` retourne l'état de configuration (supabase, r2, vps, youtubeOAuth, encryption, stripe) et la liste des éléments manquants. Le tableau de bord l'affiche immédiatement.
+`GET /health` retourne l'état de configuration (supabase, r2, vps, youtubeOAuth, encryption, paypal) et la liste des éléments manquants. Le tableau de bord l'affiche immédiatement.
 
 ### Routes vidéo
 
@@ -184,18 +187,18 @@ Les credentials R2 ne servent qu'au Worker pour signer les URL ; ils ne sont jam
 | Route | Rôle |
 | --- | --- |
 | `GET /api/billing/status` | Offre effective, quotas, consommation et plans actifs (JWT requis) |
-| `POST /api/billing/checkout` | Crée une session Stripe Checkout pour `pro` ou `business` ; renvoie uniquement l'URL |
-| `POST /api/billing/portal` | Crée une session du portail client Stripe (résiliation, moyen de paiement) |
-| `POST /api/billing/webhook` | Vérifie `Stripe-Signature` sur le corps brut, enregistre l'événement de façon idempotente, synchronise `subscriptions` |
+| `POST /api/billing/checkout` | Crée un abonnement PayPal pour `pro` ou `business` ; renvoie uniquement l'URL d'approbation |
+| `POST /api/billing/portal` | Renvoie la page PayPal de gestion des paiements automatiques |
+| `POST /api/billing/webhook` | Vérifie la signature PayPal via l'API officielle sur le corps brut, enregistre l'événement de façon idempotente, synchronise `subscriptions` |
 
 La page **Paramètres → Gérer mon abonnement** (`/abonnement`) affiche l'offre, la consommation du mois et les offres disponibles. Le quota d'egress est réservé atomiquement dans `reserve_egress()` avant chaque réponse de `/api/media/:id` : il s'applique donc aux aperçus **et** aux bytes lus par FFmpeg. Sans abonnement actif, les quotas du profil (administrateur inclus) restent appliqués.
 
-### Configuration Stripe
+### Configuration PayPal
 
-1. Créer les prix récurrents dans Stripe (mode test puis production) et reporter leurs IDs dans `STRIPE_PRICE_PRO` / `STRIPE_PRICE_BUSINESS`.
-2. Déclarer le webhook `https://VOTRE-WORKER/api/billing/webhook` avec les événements `checkout.session.completed`, `customer.subscription.updated` et `customer.subscription.deleted`.
-3. Renseigner `STRIPE_WEBHOOK_SECRET` avec le secret affiché par Stripe ; jamais dans le frontend.
-4. `FRONTEND_URL` doit être l'URL publique de Pages : elle sert aux redirections `success_url`, `cancel_url` et au portail.
+1. En sandbox puis en production, créer un produit `STREAM24` et deux plans mensuels USD. Le script `apps/worker/scripts/provision-paypal.ps1` le fait depuis le terminal et écrit les IDs dans `.dev.vars`.
+2. Déclarer le webhook `https://VOTRE-WORKER/api/billing/webhook` avec `BILLING.SUBSCRIPTION.ACTIVATED`, `UPDATED`, `SUSPENDED`, `CANCELLED` et `EXPIRED`. Le script le crée aussi.
+3. Renseigner `PAYPAL_WEBHOOK_ID` avec l'ID du webhook ; le secret PayPal reste uniquement dans le Worker.
+4. `FRONTEND_URL` doit être l'URL publique de Pages : elle sert aux redirections `return_url` et `cancel_url`.
 5. Attendre un webhook confirmé avant de considérer un paiement actif : la page affiche explicitement que l'activation est en attente.
 
 ### Routes YouTube

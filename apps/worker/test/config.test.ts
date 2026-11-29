@@ -8,10 +8,11 @@ describe('isConfigured', () => {
     expect(isConfigured('')).toBe(false);
     expect(isConfigured('votre-cle')).toBe(false);
     expect(isConfigured('https://example.com')).toBe(false);
+    expect(isConfigured('id_fictif')).toBe(false);
   });
 
   it('accepte une valeur réelle', () => {
-    expect(isConfigured('sk_live_123456')).toBe(true);
+    expect(isConfigured('P-1234567890ABCDEF')).toBe(true);
   });
 });
 
@@ -22,7 +23,7 @@ describe('inspectConfig', () => {
     expect(report.config.r2).toBe(false);
     expect(report.config.vps).toBe(false);
     expect(report.config.youtubeOAuth).toBe(false);
-    expect(report.config.stripe).toBe(false);
+    expect(report.config.paypal).toBe(false);
     expect(report.missing).toHaveLength(6);
   });
 
@@ -47,15 +48,17 @@ describe('inspectConfig', () => {
     ).toBe(true);
   });
 
-  it('exige toutes les valeurs Stripe avant d’activer la facturation', () => {
+  it('exige toutes les valeurs PayPal avant d’activer la facturation', () => {
     const base = {
-      STRIPE_SECRET_KEY: 'sk_test_123',
-      STRIPE_WEBHOOK_SECRET: 'whsec_123',
-      STRIPE_PRICE_PRO: 'price_pro',
-      STRIPE_PRICE_BUSINESS: 'price_business',
+      PAYPAL_CLIENT_ID: 'client-id',
+      PAYPAL_CLIENT_SECRET: 'client-secret',
+      PAYPAL_WEBHOOK_ID: 'webhook-id',
+      PAYPAL_PLAN_PRO: 'P-PRO',
+      PAYPAL_PLAN_BUSINESS: 'P-BUSINESS',
       FRONTEND_URL: 'https://stream24.fr',
     };
-    expect(inspectConfig(base).config.stripe).toBe(true);
-    expect(inspectConfig({ ...base, STRIPE_WEBHOOK_SECRET: undefined }).config.stripe).toBe(false);
+    expect(inspectConfig(base).config.paypal).toBe(true);
+    expect(inspectConfig({ ...base, PAYPAL_WEBHOOK_ID: undefined }).config.paypal).toBe(false);
+    expect(inspectConfig({ ...base, PAYPAL_PLAN_PRO: 'plan_fictif' }).config.paypal).toBe(false);
   });
 });

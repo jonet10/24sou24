@@ -85,7 +85,7 @@ function PlanCard({
             disabled={busy}
             className="w-full rounded-xl border border-app-border px-4 py-2.5 text-sm font-semibold hover:bg-app-panel-2 disabled:cursor-not-allowed disabled:opacity-60"
           >
-            Gérer mon abonnement
+            Gérer sur PayPal
           </button>
         ) : current ? (
           <p className="text-center text-xs text-app-muted">Aucun paiement requis</p>
@@ -114,7 +114,7 @@ function BillingContent() {
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(
     checkout === 'success'
-      ? 'Paiement confirmé par Stripe. Le plan sera activé dès réception du webhook sécurisé.'
+      ? 'Abonnement confirmé par PayPal. Le plan sera activé dès réception du webhook sécurisé.'
       : checkout === 'cancel'
         ? 'Paiement annulé : aucun abonnement n’a été créé.'
         : null,
@@ -206,7 +206,7 @@ function BillingContent() {
             </div>
             <dl className="mt-5 grid gap-4 text-sm sm:grid-cols-2">
               <div>
-                <dt className="text-app-muted">Statut Stripe</dt>
+                <dt className="text-app-muted">Statut PayPal</dt>
                 <dd className="mt-1">{data.billing.subscription?.status ?? 'Aucun abonnement payant'}</dd>
               </div>
               <div>
@@ -248,7 +248,7 @@ function BillingContent() {
           <section aria-labelledby="offres">
             <h2 id="offres" className="font-semibold">Choisir une offre</h2>
             <p className="mt-1 text-sm text-app-muted">
-              Le paiement est traité par Stripe. Aucune donnée de carte ne transite par STREAM24.
+              Le paiement est traité par PayPal. Aucune donnée de paiement ne transite par STREAM24.
             </p>
             <div className="mt-5 grid gap-5 lg:grid-cols-3">
               {data.plans.map((plan) => (

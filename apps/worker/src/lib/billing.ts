@@ -10,6 +10,7 @@ export interface BillingQuotas {
 }
 
 export interface BillingSnapshot {
+  provider: 'paypal';
   plan: {
     code: string;
     name: string;
@@ -18,7 +19,7 @@ export interface BillingSnapshot {
   };
   subscription: {
     status: string;
-    stripeSubscriptionId: string | null;
+    paypalSubscriptionId: string | null;
     currentPeriodEnd: string | null;
     cancelAtPeriodEnd: boolean;
   } | null;
@@ -31,7 +32,7 @@ export interface BillingSnapshot {
   };
   profile: {
     role: 'user' | 'admin';
-    stripeCustomerId: string | null;
+    paypalCustomerId: string | null;
   };
 }
 

@@ -80,7 +80,7 @@ export interface WorkerHealth {
     vps: boolean;
     youtubeOAuth: boolean;
     encryption: boolean;
-    stripe: boolean;
+    paypal: boolean;
   };
   missing: string[];
 }
@@ -234,6 +234,7 @@ export interface BillingPlan {
 
 export interface BillingStatus {
   billing: {
+    provider: 'paypal';
     plan: {
       code: string;
       name: string;
@@ -242,7 +243,7 @@ export interface BillingStatus {
     };
     subscription: {
       status: string;
-      stripeSubscriptionId: string | null;
+      paypalSubscriptionId: string | null;
       currentPeriodEnd: string | null;
       cancelAtPeriodEnd: boolean;
     } | null;
@@ -259,7 +260,7 @@ export interface BillingStatus {
       streams: number;
       egress_bytes: number;
     };
-    profile: { role: 'user' | 'admin'; stripeCustomerId: string | null };
+    profile: { role: 'user' | 'admin'; paypalCustomerId: string | null };
   };
   plans: BillingPlan[];
 }
@@ -268,7 +269,9 @@ export function getBillingStatus(): Promise<BillingStatus> {
   return workerFetch<BillingStatus>('/api/billing/status');
 }
 
-export function createCheckoutSession(planCode: 'pro' | 'business'): Promise<{ url: string; sessionId: string | null }> {
+export function createCheckoutSession(
+  planCode: 'pro' | 'business',
+): Promise<{ url: string; subscriptionId: string | null }> {
   return workerFetch('/api/billing/checkout', { method: 'POST', body: { planCode } });
 }
 

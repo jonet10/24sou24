@@ -1,20 +1,20 @@
 # STREAM24 — checklist de mise en production
 
-Ce document décrit l’ordre d’exécution **manuel**. Aucune commande ci-dessous ne doit être lancée automatiquement sans validation. Aucun secret réel ne doit être collé dans un chat, un commit ou un fichier suivi par Git : ils restent dans le terminal, dans `.dev.vars` (ignoré) ou dans `wrangler secret put`. Si des secrets ont déjà circulé, appliquer d’abord [`SECRET_ROTATION.md`](SECRET_ROTATION.md).
+Ce document décrit l’ordre d’exécution **manuel**. Aucune commande ci-dessous ne doit être lancée automatiquement sans validation. Aucun secret réel ne doit être collé dans un chat, un commit ou un fichier suivi par Git : ils restent dans le terminal, dans `.dev.vars` (ignoré) ou dans `wrangler secret put`. Si des secrets ont déjà circulé, appliquer d’abord [`SECRET_ROTATION.md`](SECRET_ROTATION.md). Pour la finalisation PayPal, voir aussi [`PAYPAL_SETUP.md`](PAYPAL_SETUP.md).
 
 ## 0. Décisions à arrêter avant de commencer
 
 | Élément | Valeur à définir | Utilisé par |
 | --- | --- | --- |
-| Domaine Pages | `https://stream24-app.pages.dev` | `FRONTEND_URL`, `ALLOWED_ORIGINS`, CSP, Supabase Auth, Stripe |
-| Domaine Worker | `https://stream24-api.jftv1468.workers.dev` | `NEXT_PUBLIC_WORKER_API_URL`, OAuth Google, webhook Stripe, CSP |
+| Domaine Pages | `https://stream24-app.pages.dev` | `FRONTEND_URL`, `ALLOWED_ORIGINS`, CSP, Supabase Auth, PayPal |
+| Domaine Worker | `https://stream24-api.jftv1468.workers.dev` | `NEXT_PUBLIC_WORKER_API_URL`, OAuth Google, webhook PayPal, CSP |
 | Bucket R2 | `stream24-videos` | Worker + VPS |
 | Compte Cloudflare | `939245182a936ed14db4077d7d6d2054` (sous-domaine `jftv1468.workers.dev`) | Wrangler, credentials R2 |
-| Stripe | Price IDs `pro` / `business`, webhook secret, mode test puis live | Worker uniquement |
+| PayPal Business (États-Unis) | Sandbox puis live : client ID/secret, webhook ID, plans Pro/Business | Worker uniquement |
 | Google OAuth | Client ID / secret, URI de redirection du Worker | Worker uniquement |
 | VPSFree | Hôte, utilisateur non-root, FFmpeg installé, secret partagé | Agent + Worker |
 
-> Un token Cloudflare fourni pendant la session a été rejeté par `GET /user/tokens/verify` avec `Invalid API Token`. Il faut en générer un nouveau (section 2) ; ne pas le réutiliser. Le compte est en revanche connecté dans le navigateur, ce qui a permis les préparatifs ci-dessous.
+> Un ancien token Cloudflare avait été rejeté par `GET /user/tokens/verify` avec `Invalid API Token`. Un nouveau token minimal a depuis été créé, vérifié avec `wrangler whoami`, puis enregistré localement hors dépôt. L’ancien token ne doit jamais être réutilisé. Le compte est aussi connecté dans le navigateur, ce qui a permis les préparatifs ci-dessous.
 
 ## État des préparatifs Cloudflare
 
@@ -25,11 +25,11 @@ Ce document décrit l’ordre d’exécution **manuel**. Aucune commande ci-dess
 - [x] Politique CORS enregistrée : origines `https://stream24-app.pages.dev` et `http://localhost:3000`, méthodes `PUT`, `GET`, `HEAD`, en-tête `content-type`, `ETag` exposé, 6000 s.
 - [x] Projet Pages `stream24-app` créé depuis GitHub (`jonet10/24sou24`, branche `main`), build et déploiement réussis sur `https://stream24-app.pages.dev`, avec les trois variables `NEXT_PUBLIC_*` compilées.
 - [x] Déploiements automatiques Pages désactivés (production et preview) ; le projet reste connecté à Git pour des builds manuels validés.
-- [ ] Token API R2 (lecture/écriture sur ce bucket) à créer par le propriétaire et à renseigner uniquement dans `.dev.vars` / `wrangler secret put`.
+- [x] Token API R2 `stream24-r2-object-rw` créé avec accès lecture/écriture au seul bucket `stream24-videos`, puis enregistré localement dans `.dev.vars`. À envoyer au Worker avec `push-secrets.ps1`.
 
 ## 1. Supabase
 
-Les migrations `0001` → `0005` ont déjà été appliquées au projet de développement via l’éditeur SQL. Pour un projet neuf, les appliquer dans l’ordre, puis vérifier :
+Les migrations `0001` → `0005` ont déjà été appliquées au projet de développement via l’éditeur SQL. Appliquer ensuite `0006_paypal_billing.sql` avant d’activer les abonnements. Pour un projet neuf, appliquer les six migrations dans l’ordre, puis vérifier :
 
 ```sql
 -- Aucune table utilisateur ne doit être sans RLS.
@@ -127,7 +127,7 @@ FRONTEND_URL = "https://stream24-app.pages.dev"
 
    Pour développer en local avec ces valeurs, lancer le frontend sur un domaine autorisé ou remplacer temporairement ces deux variables. Le déploiement reste manuel.
 
-2. Renseigner `apps/worker/.dev.vars` (ignoré par Git) avec les vraies valeurs : `SUPABASE_*`, `R2_*`, `GOOGLE_CLIENT_*`, `STRIPE_*`, `VPS_SYNC_SECRET`. Régénérer des valeurs **différentes du local** pour `SECRETS_ENCRYPTION_KEY`, `MEDIA_SIGNING_KEY` et `VPS_SYNC_SECRET` (chaînes aléatoires longues). Si des secrets ont déjà circulé dans un chat, les faire pivoter ici aussi.
+2. Renseigner `apps/worker/.dev.vars` (ignoré par Git) avec les vraies valeurs : `SUPABASE_*`, `R2_*`, `GOOGLE_CLIENT_*`, `PAYPAL_*`, `VPS_SYNC_SECRET`. Régénérer des valeurs **différentes du local** pour `SECRETS_ENCRYPTION_KEY`, `MEDIA_SIGNING_KEY` et `VPS_SYNC_SECRET` (chaînes aléatoires longues). Si des secrets ont déjà circulé dans un chat, les faire pivoter ici aussi.
 
 3. Envoyer les secrets :
 
@@ -143,22 +143,32 @@ npx wrangler deploy
 curl https://stream24-api.jftv1468.workers.dev/health
 ```
 
-`GET /health` doit afficher `status: "ok"` avec `supabase`, `r2`, `vps`, `youtubeOAuth`, `encryption` et `stripe` tous à `true`. Tant qu’un élément manque, l’API refuse les opérations sensibles avec `CONFIG_MISSING`.
+`GET /health` doit afficher `status: "ok"` avec `supabase`, `r2`, `vps`, `youtubeOAuth`, `encryption` et `paypal` tous à `true`. Tant qu’un élément manque, l’API refuse les opérations sensibles avec `CONFIG_MISSING`.
 
 > Le check GitHub « Workers Builds: 24sou24 » a été désactivé dans le dashboard : un push ne déclenche plus de déploiement Worker. Le déploiement de référence reste `npx wrangler deploy` depuis `apps/worker`.
 
-## 5. Stripe
+## 5. PayPal Subscriptions
 
-> **Haïti** : Stripe n’accepte pas les entreprises basées en Haïti (liste officielle vérifiée le 29/11/2026). Aucune alternative MoR/Paddle/Lemon Squeezy/Polar/Gumroad/Whop ne liste clairement Haïti ; FastSpring reste à confirmer directement. Tant qu’un compte marchand éligible n’existe pas, laisser le projet en mode **free** (quotas du profil / admin) et **ne pas activer** le bouton de checkout. Ne pas acheter de structure US sans validation explicite et conseil juridique/fiscal.
+> Le compte PayPal Business de l’utilisateur est basé aux **États-Unis**, donc éligible. Stripe reste écarté pour un projet basé en Haïti. Toute clé PayPal déjà collée dans un chat doit être **régénérée** dans le dashboard avant usage. Ne jamais coller de secret dans le chat : le script ci-dessous le saisit de façon masquée dans le terminal.
 
-1. Créer les prix récurrents (mode test puis production) et noter les IDs dans `STRIPE_PRICE_PRO` / `STRIPE_PRICE_BUSINESS`.
-2. Déclarer le webhook `https://stream24-api.jftv1468.workers.dev/api/billing/webhook` avec :
-   - `checkout.session.completed`
-   - `customer.subscription.updated`
-   - `customer.subscription.deleted`
-3. Reporter le `whsec_...` affiché par Stripe dans `STRIPE_WEBHOOK_SECRET`.
-4. Vérifier le flux en mode test : `POST /api/billing/checkout`, paiement Stripe, réception du webhook, puis `GET /api/billing/status` doit indiquer `plan.code = "pro"` et les quotas Pro. Le navigateur ne reçoit jamais la clé secrète Stripe.
-5. Ne passer en mode live qu’après validation complète du quota d’egress et de l’arrêt d’une diffusion réelle.
+1. Régénérer le secret exposé dans **PayPal Developer Dashboard → Apps & Credentials → Sandbox → STREAM24**.
+2. Appliquer la migration `supabase/migrations/0006_paypal_billing.sql` dans l’éditeur SQL Supabase.
+3. Depuis `apps/worker`, exécuter :
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File scripts/provision-paypal.ps1
+   ```
+
+   Le script demande le client ID, le secret régénéré, puis crée le produit `STREAM24`, les plans Pro (9,99 USD/mois) et Business (29,99 USD/mois) ainsi que le webhook `https://stream24-api.jftv1468.workers.dev/api/billing/webhook`. Il écrit les IDs et le secret dans `.dev.vars` sans les afficher.
+4. Envoyer les secrets puis déployer manuellement le Worker :
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File scripts/push-secrets.ps1
+   npx wrangler deploy
+   ```
+
+5. Vérifier le flux sandbox : `POST /api/billing/checkout`, approbation avec un compte acheteur sandbox, réception du webhook signé, puis `GET /api/billing/status` doit indiquer `plan.code = "pro"` et les quotas Pro. Le navigateur ne reçoit jamais le secret PayPal, seulement l’URL d’approbation.
+6. Ne passer `PAYPAL_MODE` à `live` et ne recréer produits/plans/webhook en live qu’après validation complète du quota d’egress et d’une vraie diffusion YouTube.
 
 ## 6. Google OAuth
 
@@ -200,7 +210,7 @@ Suivre [`vps/README.md`](../vps/README.md) :
 - [ ] RLS et grants vérifiés en SQL ; secrets exposés pivotés.
 - [ ] Import vidéo → `ready` → aperçu servi par le Worker avec `Range`.
 - [ ] `reserve_egress()` refuse un dépassement sans créer de ligne `usage_records`.
-- [ ] Checkout Stripe test → webhook signé → plan Pro actif → quotas Pro.
+- [ ] Checkout PayPal sandbox → webhook vérifié → plan Pro actif → quotas Pro.
 - [ ] Chaîne YouTube connectée, diffusion réelle démarrée, `live` confirmé par FFmpeg.
 - [ ] `pause`, `restart`, `stop` et arrêt forcé admin cohérents avec l’état réel du moteur.
 - [ ] Journaux sans clé RTMP, sans signature et sans URL signée.

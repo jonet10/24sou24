@@ -29,7 +29,7 @@ import {
   handleBillingCheckout,
   handleBillingPortal,
   handleBillingStatus,
-  handleStripeWebhook,
+  handlePaypalWebhook,
 } from './routes/billing';
 import type { Env } from './types';
 
@@ -177,7 +177,7 @@ const worker: ExportedHandler<Env> = {
       }
 
       if (url.pathname === '/api/billing/webhook' && request.method === 'POST') {
-        return handleStripeWebhook(request, env, cors);
+        return handlePaypalWebhook(request, env, cors);
       }
 
       return apiError(404, 'NOT_FOUND', 'Route inconnue.', undefined, cors);

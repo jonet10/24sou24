@@ -3,7 +3,7 @@ import type { ConfigReport, Env } from '../types';
 /** Considère comme absent un secret non défini ou encore à valeur fictive. */
 export function isConfigured(value: string | undefined | null): boolean {
   if (!value || value.trim().length === 0) return false;
-  return !/votre|example|change[-_]?me|xxxx/i.test(value);
+  return !/votre|example|fictif|change[-_]?me|xxxx/i.test(value);
 }
 
 export function inspectConfig(env: Env): ConfigReport {
@@ -22,11 +22,12 @@ export function inspectConfig(env: Env): ConfigReport {
     isConfigured(env.FRONTEND_URL);
   const encryption =
     isConfigured(env.SECRETS_ENCRYPTION_KEY) && isConfigured(env.MEDIA_SIGNING_KEY);
-  const stripe =
-    isConfigured(env.STRIPE_SECRET_KEY) &&
-    isConfigured(env.STRIPE_WEBHOOK_SECRET) &&
-    isConfigured(env.STRIPE_PRICE_PRO) &&
-    isConfigured(env.STRIPE_PRICE_BUSINESS) &&
+  const paypal =
+    isConfigured(env.PAYPAL_CLIENT_ID) &&
+    isConfigured(env.PAYPAL_CLIENT_SECRET) &&
+    isConfigured(env.PAYPAL_WEBHOOK_ID) &&
+    isConfigured(env.PAYPAL_PLAN_PRO) &&
+    isConfigured(env.PAYPAL_PLAN_BUSINESS) &&
     isConfigured(env.FRONTEND_URL);
 
   const missing: string[] = [];
@@ -35,10 +36,10 @@ export function inspectConfig(env: Env): ConfigReport {
   if (!vps) missing.push('VPS (secret de synchronisation)');
   if (!youtubeOAuth) missing.push('Google OAuth (client ID et client secret)');
   if (!encryption) missing.push('Chiffrement des secrets (SECRETS_ENCRYPTION_KEY)');
-  if (!stripe) missing.push('Stripe (clé API, secret webhook, prix Pro/Business et URL du frontend)');
+  if (!paypal) missing.push('PayPal (client ID/secret, webhook ID, plans Pro/Business et URL du frontend)');
 
   return {
-    config: { supabase, r2, vps, youtubeOAuth, encryption, stripe },
+    config: { supabase, r2, vps, youtubeOAuth, encryption, paypal },
     missing,
   };
 }

@@ -87,7 +87,7 @@ La boucle est auto-réparatrice : si FFmpeg se termine de façon inattendue, l'a
 - **VPS ↔ Worker** : HMAC sur corps + horodatage, secret partagé, horloge tolérée ±5 min ; l'agent n'écoute aucun port.
 - **Limites de débit** : KV Cloudflare (avec repli mémoire en développement) sur les routes sensibles.
 - **Isolation** : chaque requête filtre par `user_id` ; toutes les tables utilisateur ont RLS ; les administrateurs sont explicitement vérifiés.
-- **Abonnement** : Stripe Checkout et portail client sont créés côté Worker ; le navigateur ne manipule aucune clé Stripe. Le webhook vérifie `Stripe-Signature` (HMAC-SHA-256 sur le corps brut, tolérance 5 min) et ses événements sont idempotents dans `payment_events`. Les quotas effectifs (plan payant actif ou profil) sont lus par RPC `service_role`, jamais depuis une donnée envoyée par le client.
+- **Abonnement** : les abonnements PayPal Subscriptions sont créés côté Worker ; le navigateur reçoit uniquement l’URL d’approbation et jamais le secret PayPal. Le webhook est vérifié via l’endpoint officiel `verify-webhook-signature` avec le corps brut tel quel, et ses événements sont idempotents dans `payment_events`. Les quotas effectifs (plan payant actif ou profil) sont lus par RPC `service_role`, jamais depuis une donnée envoyée par le client.
 - **Egress** : `reserve_egress()` réserve les octets avant de servir `/api/media/:id` (aperçus **et** flux consommé par FFmpeg), de façon atomique et avec dépassement refusé. Le compteur mensuel est remis à zéro par `period_start = date_trunc('month', now())`.
 
 ## 6. Étapes de développement
@@ -104,6 +104,6 @@ La boucle est auto-réparatrice : si FFmpeg se termine de façon inattendue, l'a
 | 7 | Administration : utilisateurs, diffusions, quotas | ✅ |
 | 8 | Agent VPSFree FFmpeg : service systemd, isolation UUID, limites, logs redactés | ✅ |
 | 9 | Tests, README, procédures de déploiement | ✅ (local) |
-| 10 | Abonnements Stripe (plans, checkout, portail, webhook signé) et quota d'egress mensuel | ✅ (code + SQL, à activer avec les clés Stripe) |
+| 10 | Abonnements PayPal (plans, checkout, webhook vérifié) et quota d'egress mensuel | ✅ (code + SQL, à activer avec les identifiants PayPal) |
 
 > Aucune diffusion n'est simulée. Si Supabase, R2, le VPS ou YouTube ne sont pas configurés, l'interface et l'API renvoient une erreur de configuration explicite.

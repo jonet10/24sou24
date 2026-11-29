@@ -18,10 +18,12 @@ export interface Env {
   R2_ACCOUNT_ID?: string;
   R2_ACCESS_KEY_ID?: string;
   R2_SECRET_ACCESS_KEY?: string;
-  STRIPE_SECRET_KEY?: string;
-  STRIPE_WEBHOOK_SECRET?: string;
-  STRIPE_PRICE_PRO?: string;
-  STRIPE_PRICE_BUSINESS?: string;
+  PAYPAL_MODE?: string;
+  PAYPAL_CLIENT_ID?: string;
+  PAYPAL_CLIENT_SECRET?: string;
+  PAYPAL_WEBHOOK_ID?: string;
+  PAYPAL_PLAN_PRO?: string;
+  PAYPAL_PLAN_BUSINESS?: string;
 
   VIDEOS_BUCKET?: R2Bucket;
   RATE_LIMIT_KV?: KVNamespace;
@@ -34,7 +36,7 @@ export interface ConfigReport {
     vps: boolean;
     youtubeOAuth: boolean;
     encryption: boolean;
-    stripe: boolean;
+    paypal: boolean;
   };
   missing: string[];
 }
