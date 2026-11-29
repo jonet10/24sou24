@@ -16,8 +16,16 @@ Règles générales :
 
 Compte concerné : `jftv1468@gmail.com`, profil `1331e906-5e72-4c34-abb8-9bf76db14798`, rôle `admin`. L’adresse fictive `admin@stream24.app` a été remplacée dans `auth.users` et dans `public.profiles`.
 
-1. Supabase → **Authentication → Users** → rechercher `jftv1468@gmail.com` → **Reset password**. Si l’e-mail de récupération n’arrive pas, utiliser le bouton « Mot de passe oublié ? » de `https://stream24-app.pages.dev/login`, ou changer le mot de passe depuis la fiche utilisateur du dashboard.
-2. Saisir le nouveau mot de passe dans le formulaire Supabase (pas dans le chat), puis le stocker dans le gestionnaire de mots de passe.
+1. **Méthode recommandée, sans e-mail** (contourne `email rate limit exceeded`) : depuis `apps\worker`, lancer
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File scripts\reset-admin-password.ps1
+   ```
+
+   Le script lit `SUPABASE_URL` et `SUPABASE_SERVICE_ROLE_KEY` dans `.dev.vars`, demande le nouveau mot de passe en saisie masquée avec confirmation, appelle `PUT /auth/v1/admin/users/<UUID>` et n’affiche jamais la valeur saisie.
+
+2. Si le service d’e-mail de Supabase a encore du quota : utiliser « Mot de passe oublié ? » sur `https://stream24-app.pages.dev/login`. La fiche utilisateur du dashboard ne permet pas de définir directement un mot de passe ; son bouton « Send password recovery » envoie un e-mail et reste soumis à la limite de taux. Le lien envoyé depuis le dashboard pointe vers la racine avec un jeton en fragment : préférer le lien depuis l’application.
+3. Stocker le nouveau mot de passe dans un gestionnaire privé, jamais dans le chat ni dans le dépôt.
 3. Se connecter sur `https://stream24-app.pages.dev/login` et vérifier l’accès à `/admin` et `/settings`.
 4. Confirmer le rôle :
 
