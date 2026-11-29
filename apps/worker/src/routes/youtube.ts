@@ -3,7 +3,7 @@ import type { Env } from '../types';
 import { authenticate } from '../lib/auth';
 import { inspectConfig } from '../lib/config';
 import { decryptSecret, encryptSecret, fromByteaHex, toByteaHex } from '../lib/crypto';
-import { clearOAuthCookie, createOAuthState, parseCookies, verifyOAuthState } from '../lib/oauth-state';
+import { clearOAuthCookie, createOAuthState, verifyOAuthState } from '../lib/oauth-state';
 import { configError, apiError, json } from '../lib/responses';
 import { adminSupabaseClient, userSupabaseClient } from '../lib/supabase';
 
@@ -89,8 +89,13 @@ export async function handleOAuthCallback(request: Request, env: Env): Promise<R
   const url = new URL(request.url);
   const googleError = url.searchParams.get('error');
   const code = url.searchParams.get('code');
-  const cookies = parseCookies(request.headers.get('Cookie'));
-  const state = await verifyOAuthState(env.SECRETS_ENCRYPTION_KEY!, cookies.stream24_oauth_state);
+  // L'état signé est transmis par Google dans le paramètre `state`. Le cookie
+  // tiers n'est pas fiable (bloqué par les navigateurs), la vérification HMAC
+  // suffit à lier le retour OAuth à l'utilisateur et à empêcher la relecture.
+  const state = await verifyOAuthState(
+    env.SECRETS_ENCRYPTION_KEY!,
+    url.searchParams.get('state'),
+  );
 
   if (googleError || !code || !state) {
     return frontendRedirect(env, { oauth: 'error', reason: 'state_invalid' });
