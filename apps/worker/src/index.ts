@@ -25,6 +25,12 @@ import {
   handleAdminUpdateUser,
   handleAdminUsers,
 } from './routes/admin';
+import {
+  handleBillingCheckout,
+  handleBillingPortal,
+  handleBillingStatus,
+  handleStripeWebhook,
+} from './routes/billing';
 import type { Env } from './types';
 
 async function handleHealth(request: Request, env: Env): Promise<Response> {
@@ -156,6 +162,22 @@ const worker: ExportedHandler<Env> = {
 
       if (/^\/api\/admin\/streams\/[^/]+\/force-stop$/.test(url.pathname) && request.method === 'POST') {
         return handleAdminForceStop(request, env, cors);
+      }
+
+      if (url.pathname === '/api/billing/status' && request.method === 'GET') {
+        return handleBillingStatus(request, env, cors);
+      }
+
+      if (url.pathname === '/api/billing/checkout' && request.method === 'POST') {
+        return handleBillingCheckout(request, env, cors);
+      }
+
+      if (url.pathname === '/api/billing/portal' && request.method === 'POST') {
+        return handleBillingPortal(request, env, cors);
+      }
+
+      if (url.pathname === '/api/billing/webhook' && request.method === 'POST') {
+        return handleStripeWebhook(request, env, cors);
       }
 
       return apiError(404, 'NOT_FOUND', 'Route inconnue.', undefined, cors);

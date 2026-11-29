@@ -80,6 +80,7 @@ export interface WorkerHealth {
     vps: boolean;
     youtubeOAuth: boolean;
     encryption: boolean;
+    stripe: boolean;
   };
   missing: string[];
 }
@@ -218,4 +219,59 @@ export function adminListStreams(): Promise<{ streams: AdminStream[] }> {
 
 export function adminForceStop(streamId: string): Promise<{ stream: { id: string; name: string } }> {
   return workerFetch(`/api/admin/streams/${streamId}/force-stop`, { method: 'POST' });
+}
+
+export interface BillingPlan {
+  code: string;
+  name: string;
+  description: string | null;
+  max_videos: number;
+  max_streams: number;
+  max_concurrent_streams: number;
+  max_storage_bytes: number;
+  monthly_egress_gb: number;
+}
+
+export interface BillingStatus {
+  billing: {
+    plan: {
+      code: string;
+      name: string;
+      description: string | null;
+      source: 'subscription' | 'default' | 'profile';
+    };
+    subscription: {
+      status: string;
+      stripeSubscriptionId: string | null;
+      currentPeriodEnd: string | null;
+      cancelAtPeriodEnd: boolean;
+    } | null;
+    quotas: {
+      max_videos: number;
+      max_streams: number;
+      max_concurrent_streams: number;
+      max_storage_bytes: number;
+      monthly_egress_gb: number;
+    };
+    usage: {
+      videos: number;
+      storage_bytes: number;
+      streams: number;
+      egress_bytes: number;
+    };
+    profile: { role: 'user' | 'admin'; stripeCustomerId: string | null };
+  };
+  plans: BillingPlan[];
+}
+
+export function getBillingStatus(): Promise<BillingStatus> {
+  return workerFetch<BillingStatus>('/api/billing/status');
+}
+
+export function createCheckoutSession(planCode: 'pro' | 'business'): Promise<{ url: string; sessionId: string | null }> {
+  return workerFetch('/api/billing/checkout', { method: 'POST', body: { planCode } });
+}
+
+export function createBillingPortalSession(): Promise<{ url: string }> {
+  return workerFetch('/api/billing/portal', { method: 'POST' });
 }

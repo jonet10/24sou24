@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { ConfigError } from '@/components/ConfigError';
 import { ErrorState, LoadingState } from '@/components/DataState';
 import { useAuth } from '@/components/AuthProvider';
@@ -111,6 +112,12 @@ export default function SettingsPage() {
               <dd>{profile.monthly_egress_gb} Go</dd>
             </div>
           </dl>
+          <Link
+            href="/abonnement"
+            className="mt-5 inline-flex rounded-xl border border-app-border px-4 py-2.5 text-sm font-medium hover:bg-app-panel-2"
+          >
+            Gérer mon abonnement
+          </Link>
           <p className="mt-5 text-xs text-app-muted">
             Aucune clé de diffusion ni jeton YouTube n’est stocké ou affiché dans le navigateur.
           </p>

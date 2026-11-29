@@ -13,6 +13,7 @@ import { decryptSecret, encryptSecret, fromByteaHex, toByteaHex } from '../lib/c
 import { isRateLimited } from '../lib/rate-limit';
 import { apiError, configError, json } from '../lib/responses';
 import { adminSupabaseClient, userSupabaseClient } from '../lib/supabase';
+import { getBillingSnapshot } from '../lib/billing';
 import { presignR2Get } from '../lib/sigv4';
 import { verifyVpsRequest } from '../lib/vps-auth';
 
@@ -123,7 +124,7 @@ export async function handleCreateStream(request: Request, env: Env, cors: Heade
   const input = parsed.data;
 
   const supabase = userSupabaseClient(env, token);
-  const [{ data: video }, { data: channel }, { data: profile }] = await Promise.all([
+  const [{ data: video }, { data: channel }] = await Promise.all([
     supabase
       .from('videos')
       .select('id,status')
@@ -137,7 +138,6 @@ export async function handleCreateStream(request: Request, env: Env, cors: Heade
       .eq('id', input.channelId)
       .eq('user_id', userId)
       .maybeSingle(),
-    supabase.from('profiles').select('max_streams').eq('id', userId).maybeSingle(),
   ]);
 
   if (!video) return apiError(404, 'VIDEO_NOT_FOUND', 'Vidéo introuvable.', undefined, cors);
@@ -146,14 +146,22 @@ export async function handleCreateStream(request: Request, env: Env, cors: Heade
   if (channel.status !== 'connected') {
     return apiError(409, 'CHANNEL_NOT_CONNECTED', 'La chaîne n’est pas connectée.', undefined, cors);
   }
-  if (!profile) return apiError(500, 'PROFILE_ERROR', 'Profil introuvable.', undefined, cors);
+
+  const billing = await getBillingSnapshot(env, userId);
+  if (!billing) return apiError(500, 'PROFILE_ERROR', 'Impossible de vérifier vos quotas.', undefined, cors);
 
   const { count, error: countError } = await supabase
     .from('streams')
     .select('id', { count: 'exact', head: true });
   if (countError) return apiError(500, 'DATABASE_ERROR', 'Impossible de compter vos diffusions.', undefined, cors);
-  if ((count ?? 0) >= profile.max_streams) {
-    return apiError(403, 'QUOTA_EXCEEDED', 'Limite de diffusions atteinte.', undefined, cors);
+  if ((count ?? 0) >= billing.quotas.max_streams) {
+    return apiError(
+      403,
+      'QUOTA_EXCEEDED',
+      'Limite de diffusions atteinte.',
+      { limit: billing.quotas.max_streams, plan: billing.plan.code },
+      cors,
+    );
   }
 
   const encrypted = await encryptSecret(env.SECRETS_ENCRYPTION_KEY!, input.streamKey);
@@ -231,18 +239,21 @@ export async function handleStreamCommand(request: Request, env: Env, cors: Head
   }
 
   if (parsed.data.action === 'start' || parsed.data.action === 'restart') {
-    const { data: profile } = await supabase
-      .from('profiles')
-      .select('max_concurrent_streams')
-      .eq('id', userId)
-      .maybeSingle();
+    const billing = await getBillingSnapshot(env, userId);
+    if (!billing) return apiError(500, 'PROFILE_ERROR', 'Impossible de vérifier vos quotas.', undefined, cors);
     const { count } = await supabase
       .from('streams')
       .select('id', { count: 'exact', head: true })
       .neq('id', streamId)
       .neq('desired_status', 'stopped');
-    if (profile && (count ?? 0) >= profile.max_concurrent_streams) {
-      return apiError(403, 'QUOTA_EXCEEDED', 'Limite de diffusions simultanées atteinte.', undefined, cors);
+    if ((count ?? 0) >= billing.quotas.max_concurrent_streams) {
+      return apiError(
+        403,
+        'QUOTA_EXCEEDED',
+        'Limite de diffusions simultanées atteinte.',
+        { limit: billing.quotas.max_concurrent_streams, plan: billing.plan.code },
+        cors,
+      );
     }
   }
 

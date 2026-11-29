@@ -1,7 +1,7 @@
 # Envoie les secrets locaux vers le Worker Cloudflare sans les afficher.
 #_usage: .\scripts\push-secrets.ps1
 # Le fichier .dev.vars est ignoré par Git et doit contenir toutes les valeurs réelles,
-# y compris SUPABASE_SERVICE_ROLE_KEY, R2_*, GOOGLE_CLIENT_* et VPS_SYNC_SECRET.
+# y compris SUPABASE_SERVICE_ROLE_KEY, R2_*, GOOGLE_CLIENT_*, VPS_SYNC_SECRET et STRIPE_*.
 
 param(
   [string] $EnvFile = '.dev.vars',

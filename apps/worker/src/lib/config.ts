@@ -22,6 +22,12 @@ export function inspectConfig(env: Env): ConfigReport {
     isConfigured(env.FRONTEND_URL);
   const encryption =
     isConfigured(env.SECRETS_ENCRYPTION_KEY) && isConfigured(env.MEDIA_SIGNING_KEY);
+  const stripe =
+    isConfigured(env.STRIPE_SECRET_KEY) &&
+    isConfigured(env.STRIPE_WEBHOOK_SECRET) &&
+    isConfigured(env.STRIPE_PRICE_PRO) &&
+    isConfigured(env.STRIPE_PRICE_BUSINESS) &&
+    isConfigured(env.FRONTEND_URL);
 
   const missing: string[] = [];
   if (!supabase) missing.push('Supabase (URL, clé publique/publishable et clé service_role)');
@@ -29,9 +35,10 @@ export function inspectConfig(env: Env): ConfigReport {
   if (!vps) missing.push('VPS (secret de synchronisation)');
   if (!youtubeOAuth) missing.push('Google OAuth (client ID et client secret)');
   if (!encryption) missing.push('Chiffrement des secrets (SECRETS_ENCRYPTION_KEY)');
+  if (!stripe) missing.push('Stripe (clé API, secret webhook, prix Pro/Business et URL du frontend)');
 
   return {
-    config: { supabase, r2, vps, youtubeOAuth, encryption },
+    config: { supabase, r2, vps, youtubeOAuth, encryption, stripe },
     missing,
   };
 }

@@ -6,6 +6,7 @@ import { inspectConfig } from '../lib/config';
 import { configError, apiError, json } from '../lib/responses';
 import { isRateLimited } from '../lib/rate-limit';
 import { adminSupabaseClient, userSupabaseClient } from '../lib/supabase';
+import { getBillingSnapshot, reserveEgress } from '../lib/billing';
 import { signMediaUrl, verifyMediaSignature } from '../lib/media-signature';
 import { presignR2Put } from '../lib/sigv4';
 
@@ -128,32 +129,31 @@ export async function handleVideoInit(request: Request, env: Env, cors: HeadersI
     return apiError(413, 'FILE_TOO_LARGE', 'Le fichier dépasse la taille maximale autorisée.', undefined, cors);
   }
 
-  const supabase = userSupabaseClient(env, token);
-  const { data: profile, error: profileError } = await supabase
-    .from('profiles')
-    .select('max_videos,max_storage_bytes')
-    .eq('id', userId)
-    .maybeSingle();
-  if (profileError || !profile) {
+  const billing = await getBillingSnapshot(env, userId);
+  if (!billing) {
     return apiError(500, 'PROFILE_ERROR', 'Impossible de vérifier vos quotas.', undefined, cors);
   }
 
-  const { count, error: countError } = await supabase
-    .from('videos')
-    .select('id', { count: 'exact', head: true })
-    .is('deleted_at', null);
-  if (countError) return apiError(500, 'DATABASE_ERROR', 'Impossible de compter vos vidéos.', undefined, cors);
-
-  const { data: existing, error: usageError } = await supabase.from('videos').select('size_bytes').is('deleted_at', null);
-  if (usageError) return apiError(500, 'DATABASE_ERROR', 'Impossible de calculer votre espace utilisé.', undefined, cors);
-  const usedBytes = (existing ?? []).reduce((total, row) => total + Number(row.size_bytes ?? 0), 0);
-
-  if ((count ?? 0) >= profile.max_videos) {
-    return apiError(403, 'QUOTA_EXCEEDED', 'Limite de vidéos atteinte.', { limit: profile.max_videos }, cors);
+  if (billing.usage.videos >= billing.quotas.max_videos) {
+    return apiError(
+      403,
+      'QUOTA_EXCEEDED',
+      'Limite de vidéos atteinte.',
+      { limit: billing.quotas.max_videos, plan: billing.plan.code },
+      cors,
+    );
   }
-  if (usedBytes + sizeBytes > profile.max_storage_bytes) {
-    return apiError(403, 'QUOTA_EXCEEDED', 'Espace de stockage insuffisant.', undefined, cors);
+  if (billing.usage.storage_bytes + sizeBytes > billing.quotas.max_storage_bytes) {
+    return apiError(
+      403,
+      'QUOTA_EXCEEDED',
+      'Espace de stockage insuffisant.',
+      { limit: billing.quotas.max_storage_bytes, plan: billing.plan.code },
+      cors,
+    );
   }
+
+  const supabase = userSupabaseClient(env, token);
 
   const videoId = crypto.randomUUID();
   const safeName = ensureExtension(sanitizeFileName(fileName), mimeType);
@@ -338,7 +338,9 @@ export async function handleVideoDelete(request: Request, env: Env, cors: Header
 /** Sert la vidéo depuis R2 via une URL signée HMAC (aucun secret dans l'URL). */
 export async function handleMedia(request: Request, env: Env, cors: HeadersInit): Promise<Response> {
   const report = inspectConfig(env);
-  if (!report.config.r2 || !report.config.encryption) return configError(report.missing, cors);
+  if (!report.config.r2 || !report.config.encryption || !report.config.supabase) {
+    return configError(report.missing, cors);
+  }
 
   const url = new URL(request.url);
   const videoId = url.pathname.split('/').filter(Boolean).pop() ?? '';
@@ -360,17 +362,31 @@ export async function handleMedia(request: Request, env: Env, cors: HeadersInit)
   const admin = adminSupabaseClient(env);
   const { data, error } = await admin
     .from('videos')
-    .select('r2_key,mime_type,size_bytes,status,deleted_at')
+    .select('user_id,r2_key,mime_type,size_bytes,status,deleted_at')
     .eq('id', videoId)
     .maybeSingle();
   if (error || !data || data.deleted_at || data.status !== 'ready') {
     return apiError(404, 'VIDEO_NOT_FOUND', 'Vidéo indisponible.', undefined, cors);
   }
 
-  const video = data as Pick<VideoRow, 'r2_key' | 'mime_type' | 'size_bytes' | 'status' | 'deleted_at'>;
+  const video = data as Pick<VideoRow, 'user_id' | 'r2_key' | 'mime_type' | 'size_bytes' | 'status' | 'deleted_at'>;
   const range = request.method === 'GET' ? parseByteRange(request.headers.get('Range'), video.size_bytes) : null;
   const object = await env.VIDEOS_BUCKET!.get(video.r2_key, range ? { range } : {});
   if (!object) return apiError(404, 'OBJECT_NOT_FOUND', 'Fichier vidéo introuvable dans R2.', undefined, cors);
+
+  // Une requête HEAD ne transfère aucun octet et ne doit pas consommer le quota.
+  const bytesToCharge = request.method === 'HEAD' ? 0 : range?.length ?? video.size_bytes;
+  const reserved = await reserveEgress(env, video.user_id, bytesToCharge);
+  if (!reserved.ok) {
+    await object.body?.cancel().catch(() => undefined);
+    return apiError(
+      403,
+      'EGRESS_QUOTA_EXCEEDED',
+      'Quota d’egress mensuel atteint. Changez d’abonnement ou attendez le prochain cycle.',
+      { bytes: bytesToCharge },
+      cors,
+    );
+  }
 
   const headers = new Headers({
     'Content-Type': video.mime_type,
@@ -387,5 +403,9 @@ export async function handleMedia(request: Request, env: Env, cors: HeadersInit)
     headers.set('Content-Length', String(video.size_bytes));
   }
 
-  return new Response(object.body as BodyInit, { status: range ? 206 : 200, headers });
+  if (request.method === 'HEAD') await object.body?.cancel().catch(() => undefined);
+  return new Response(request.method === 'HEAD' ? null : (object.body as BodyInit), {
+    status: range ? 206 : 200,
+    headers,
+  });
 }

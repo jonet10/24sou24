@@ -22,7 +22,8 @@ describe('inspectConfig', () => {
     expect(report.config.r2).toBe(false);
     expect(report.config.vps).toBe(false);
     expect(report.config.youtubeOAuth).toBe(false);
-    expect(report.missing).toHaveLength(5);
+    expect(report.config.stripe).toBe(false);
+    expect(report.missing).toHaveLength(6);
   });
 
   it('détecte un R2 bucket sans credentials comme incomplet', () => {
@@ -44,5 +45,17 @@ describe('inspectConfig', () => {
     expect(
       inspectConfig({ SECRETS_ENCRYPTION_KEY: 'cle-aes', MEDIA_SIGNING_KEY: 'cle-hmac' }).config.encryption,
     ).toBe(true);
+  });
+
+  it('exige toutes les valeurs Stripe avant d’activer la facturation', () => {
+    const base = {
+      STRIPE_SECRET_KEY: 'sk_test_123',
+      STRIPE_WEBHOOK_SECRET: 'whsec_123',
+      STRIPE_PRICE_PRO: 'price_pro',
+      STRIPE_PRICE_BUSINESS: 'price_business',
+      FRONTEND_URL: 'https://stream24.fr',
+    };
+    expect(inspectConfig(base).config.stripe).toBe(true);
+    expect(inspectConfig({ ...base, STRIPE_WEBHOOK_SECRET: undefined }).config.stripe).toBe(false);
   });
 });

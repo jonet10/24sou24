@@ -2,7 +2,7 @@
 
 Plateforme SaaS de diffusion vidéo en direct 24 h/24 et 7 j/7 vers YouTube Live.
 
-> **État : phases 1 à 8 terminées.** Authentification, tableau de bord, RLS, API Worker, vidéos (import R2 signé, aperçu, suppression), chaînes YouTube OAuth avec jetons chiffrés, diffusions pilotées par FFmpeg, états confirmés par heartbeat, journaux et administration sont en place. Voir [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md). Aucune diffusion n'est simulée : sans VPS, R2, YouTube ou secrets configurés, l'application affiche une erreur de configuration explicite.
+> **État : phases 1 à 10 terminées.** Authentification, tableau de bord, RLS, API Worker, vidéos (import R2 signé, aperçu, suppression), chaînes YouTube OAuth avec jetons chiffrés, diffusions pilotées par FFmpeg, états confirmés par heartbeat, journaux, administration, abonnements Stripe et quota d'egress mensuel sont en place. Voir [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md). Aucune diffusion n'est simulée : sans VPS, R2, YouTube ou secrets configurés, l'application affiche une erreur de configuration explicite.
 
 ## Architecture
 
@@ -28,6 +28,7 @@ supabase/migrations/0001_initial_schema.sql
                 0002_video_import_errors.sql
                 0003_stream_usage_runs.sql
                 0004_explicit_grants.sql
+                0005_billing_and_egress.sql
 vps/             Agent Linux + moteur FFmpeg + unité systemd
 docs/            Architecture
 ```
@@ -50,7 +51,7 @@ Renseignez les fichiers `.env.local` et `.dev.vars` avec vos propres valeurs. **
 
 ## Base de données
 
-Appliquer dans l'ordre [`0001_initial_schema.sql`](supabase/migrations/0001_initial_schema.sql), [`0002_video_import_errors.sql`](supabase/migrations/0002_video_import_errors.sql), [`0003_stream_usage_runs.sql`](supabase/migrations/0003_stream_usage_runs.sql) puis [`0004_explicit_grants.sql`](supabase/migrations/0004_explicit_grants.sql) dans l'éditeur SQL Supabase (ou `supabase db push`).
+Appliquer dans l'ordre [`0001_initial_schema.sql`](supabase/migrations/0001_initial_schema.sql), [`0002_video_import_errors.sql`](supabase/migrations/0002_video_import_errors.sql), [`0003_stream_usage_runs.sql`](supabase/migrations/0003_stream_usage_runs.sql), [`0004_explicit_grants.sql`](supabase/migrations/0004_explicit_grants.sql) puis [`0005_billing_and_egress.sql`](supabase/migrations/0005_billing_and_egress.sql) dans l'éditeur SQL Supabase (ou `supabase db push`).
 
 Ces migrations créent :
 
@@ -58,7 +59,8 @@ Ces migrations créent :
 - les tables secrètes `youtube_channel_tokens` et `stream_secrets` (aucun droit `SELECT` pour `authenticated`) ;
 - les index, triggers `updated_at`, la création automatique de profil et la fonction `get_dashboard_stats()` ;
 - le champ `videos.error_message` pour les raisons d'échec d'import et `usage_records.run_id` pour compter les minutes une seule fois par exécution ;
-- les droits explicites `authenticated` / `service_role` nécessaires lorsque le projet n'a pas les grants par défaut du schéma `public`.
+- les droits explicites `authenticated` / `service_role` nécessaires lorsque le projet n'a pas les grants par défaut du schéma `public` ;
+- `plans`, `subscriptions`, `payment_events`, la colonne `profiles.stripe_customer_id` et les RPC `get_billing_status()` / `reserve_egress()` ;
 - les politiques RLS : chaque utilisateur ne voit que ses propres données, les administrateurs sont vérifiés via `is_admin()`.
 
 Dans Supabase → Authentication → URL Configuration, ajouter :
@@ -86,7 +88,7 @@ python3 -m unittest discover -s vps/tests -v   # ou `py -3 -m unittest ...` sur 
 
 ## Application des migrations Supabase
 
-Le CLI est configuré dans `supabase/config.toml` (project_id `urxmhyxrmwoyvzxdsntx`). Pour appliquer les 4 migrations sur le projet distant :
+Le CLI est configuré dans `supabase/config.toml` (project_id `urxmhyxrmwoyvzxdsntx`). Pour appliquer les 5 migrations sur le projet distant :
 
 ```sh
 supabase login                                   # une seule fois, ou remplacer SUPABASE_ACCESS_TOKEN par un vrai token sbp_...
@@ -94,7 +96,7 @@ supabase link --project-ref urxmhyxrmwoyvzxdsntx # demande le mot de passe DB, �
 supabase db push
 ```
 
-Le mot de passe de la base ne doit jamais être collé dans un chat ni commité. Si le CLI n'est pas utilisable, ouvrir **Supabase → SQL Editor** et exécuter dans l'ordre les fichiers `0001_initial_schema.sql`, `0002_video_import_errors.sql`, `0003_stream_usage_runs.sql`, `0004_explicit_grants.sql`.
+Le mot de passe de la base ne doit jamais être collé dans un chat ni commité. Si le CLI n'est pas utilisable, ouvrir **Supabase → SQL Editor** et exécuter dans l'ordre les fichiers `0001_initial_schema.sql`, `0002_video_import_errors.sql`, `0003_stream_usage_runs.sql`, `0004_explicit_grants.sql`, `0005_billing_and_egress.sql`.
 
 Vérifier ensuite dans **Authentication → URL Configuration** : Site URL = domaine Pages, Redirect URLs = `<domaine Pages>/callback` et `<domaine Worker>/api/youtube/oauth/callback`. Promouvoir le premier admin après inscription :
 
@@ -113,7 +115,7 @@ update public.profiles set role = 'admin' where email = 'admin@exemple.com';
 
 ## Déploiement Cloudflare Worker (API)
 
-`apps/worker/.dev.vars` (ignoré par Git) contient déjà les valeurs publiques Supabase et 3 clés générées localement (`SECRETS_ENCRYPTION_KEY`, `MEDIA_SIGNING_KEY`, `VPS_SYNC_SECRET`). Compléter ce fichier avec `SUPABASE_SERVICE_ROLE_KEY`, `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `GOOGLE_CLIENT_ID` et `GOOGLE_CLIENT_SECRET`, puis envoyer le tout d'un coup :
+`apps/worker/.dev.vars` (ignoré par Git) contient déjà les valeurs publiques Supabase et 3 clés générées localement (`SECRETS_ENCRYPTION_KEY`, `MEDIA_SIGNING_KEY`, `VPS_SYNC_SECRET`). Compléter ce fichier avec `SUPABASE_SERVICE_ROLE_KEY`, `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` et les valeurs Stripe (`STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_PRO`, `STRIPE_PRICE_BUSINESS`), puis envoyer le tout d'un coup :
 
 ```sh
 cd apps/worker
@@ -135,6 +137,10 @@ npx wrangler secret put GOOGLE_CLIENT_SECRET
 npx wrangler secret put R2_ACCOUNT_ID
 npx wrangler secret put R2_ACCESS_KEY_ID
 npx wrangler secret put R2_SECRET_ACCESS_KEY
+npx wrangler secret put STRIPE_SECRET_KEY
+npx wrangler secret put STRIPE_WEBHOOK_SECRET
+npx wrangler secret put STRIPE_PRICE_PRO
+npx wrangler secret put STRIPE_PRICE_BUSINESS
 npx wrangler kv namespace create STREAM24_RATE_LIMIT
 # remplacer l'id fictif dans wrangler.toml par l'id retourné
 npx wrangler deploy
@@ -156,7 +162,7 @@ Configurer le bucket R2 (`stream24-videos`) et son CORS pour autoriser les PUT d
 
 Les credentials R2 ne servent qu'au Worker pour signer les URL ; ils ne sont jamais envoyés au navigateur. La lecture passe par `/api/media/:id` avec une URL HMAC valable 5 minutes, signée par `MEDIA_SIGNING_KEY`.
 
-`GET /health` retourne l'état de configuration (supabase, r2, vps, youtubeOAuth, encryption) et la liste des éléments manquants. Le tableau de bord l'affiche immédiatement.
+`GET /health` retourne l'état de configuration (supabase, r2, vps, youtubeOAuth, encryption, stripe) et la liste des éléments manquants. Le tableau de bord l'affiche immédiatement.
 
 ### Routes vidéo
 
@@ -169,6 +175,25 @@ Les credentials R2 ne servent qu'au Worker pour signer les URL ; ils ne sont jam
 | `GET /api/videos/:id/play-url` | URL de lecture signée HMAC, 5 minutes |
 | `GET /api/media/:id?exp=...&sig=...` | Sert le flux R2 (support `Range`) après vérification HMAC |
 | `DELETE /api/videos/:id` | Supprime l'objet R2 puis l'enregistrement (RLS) |
+
+### Routes abonnement
+
+| Route | Rôle |
+| --- | --- |
+| `GET /api/billing/status` | Offre effective, quotas, consommation et plans actifs (JWT requis) |
+| `POST /api/billing/checkout` | Crée une session Stripe Checkout pour `pro` ou `business` ; renvoie uniquement l'URL |
+| `POST /api/billing/portal` | Crée une session du portail client Stripe (résiliation, moyen de paiement) |
+| `POST /api/billing/webhook` | Vérifie `Stripe-Signature` sur le corps brut, enregistre l'événement de façon idempotente, synchronise `subscriptions` |
+
+La page **Paramètres → Gérer mon abonnement** (`/abonnement`) affiche l'offre, la consommation du mois et les offres disponibles. Le quota d'egress est réservé atomiquement dans `reserve_egress()` avant chaque réponse de `/api/media/:id` : il s'applique donc aux aperçus **et** aux bytes lus par FFmpeg. Sans abonnement actif, les quotas du profil (administrateur inclus) restent appliqués.
+
+### Configuration Stripe
+
+1. Créer les prix récurrents dans Stripe (mode test puis production) et reporter leurs IDs dans `STRIPE_PRICE_PRO` / `STRIPE_PRICE_BUSINESS`.
+2. Déclarer le webhook `https://VOTRE-WORKER/api/billing/webhook` avec les événements `checkout.session.completed`, `customer.subscription.updated` et `customer.subscription.deleted`.
+3. Renseigner `STRIPE_WEBHOOK_SECRET` avec le secret affiché par Stripe ; jamais dans le frontend.
+4. `FRONTEND_URL` doit être l'URL publique de Pages : elle sert aux redirections `success_url`, `cancel_url` et au portail.
+5. Attendre un webhook confirmé avant de considérer un paiement actif : la page affiche explicitement que l'activation est en attente.
 
 ### Routes YouTube
 

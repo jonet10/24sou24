@@ -33,6 +33,7 @@ const pageTitles: Record<string, string> = {
   '/streams': 'Diffusions',
   '/history': 'Historique',
   '/settings': 'Paramètres',
+  '/abonnement': 'Abonnement',
   '/admin': 'Administration',
 };
 
