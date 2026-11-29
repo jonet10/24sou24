@@ -9,6 +9,7 @@ Ce guide complète [`PRODUCTION.md`](PRODUCTION.md). Aucune valeur secrète ne d
 - [x] Migration `0006` créée dans le dépôt.
 - [x] Migration `0006` appliquée à Supabase et vérifiée : la RPC renvoie `Provider: paypal`.
 - [x] URLs d’auth Supabase corrigées : Site URL `https://stream24-app.pages.dev`, redirect URLs `https://stream24-app.pages.dev/**` et `http://localhost:3000/**`.
+- [x] Pages reconstruit avec la correction de route : les nouveaux liens d’auth pointent vers `/callback`, pas `/auth/callback`.
 - [ ] Identifiants PayPal renseignés dans `.dev.vars`.
 - [ ] Worker déployé avec le nouveau code.
 - [ ] Test sandbox effectué.
@@ -23,6 +24,8 @@ Ce guide complète [`PRODUCTION.md`](PRODUCTION.md). Aucune valeur secrète ne d
 2. Sélectionner l’application `STREAM24`.
 3. Régénérer le **Secret**. Le client ID peut rester inchangé.
 4. Ne jamais coller le secret dans le chat, un ticket ou un fichier suivi par Git.
+
+> Si `provision-paypal.ps1` renvoie `invalid_client` : le script affiche l’environnement utilisé (`sandbox` par défaut). Vérifier que l’application est ouverte dans l’onglet **Sandbox** du dashboard, que le Client ID et le Secret viennent de la même application, et que le secret a été recopié en entier. Si l’application est dans l’onglet **Live**, ne pas la utiliser pour les tests : relancer avec `-Mode live` uniquement en production.
 
 ## 2. Appliquer la migration Supabase
 

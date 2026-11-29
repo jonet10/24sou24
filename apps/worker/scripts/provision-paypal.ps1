@@ -59,16 +59,30 @@ if ($existing.ContainsKey('PAYPAL_CLIENT_SECRET') -and $existing['PAYPAL_CLIENT_
   $clientSecret = Read-Secret 'Secret PayPal (saisie masquée)'
 }
 if (-not $clientSecret) { throw 'Secret manquant.' }
+if ($clientSecret.Length -lt 20) {
+  throw 'Le secret saisi est trop court : recopiez la valeur complète depuis le dashboard PayPal (sans espaces ni retours à la ligne).'
+}
 
 # ---------------------------------------------------------------------------
 # Token OAuth (jamais affiché)
 # ---------------------------------------------------------------------------
+Write-Host "Environnement PayPal : $Mode ($([Uri]::new($base).Host))"
 $basic = [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes("$clientId`:$clientSecret"))
-$tokenResponse = Invoke-RestMethod -Uri "$base/v1/oauth2/token" -Method Post `
-  -Headers @{ Authorization = "Basic $basic"; Accept = 'application/json' } `
-  -ContentType 'application/x-www-form-urlencoded' `
-  -Body 'grant_type=client_credentials'
-if (-not $tokenResponse.access_token) { throw 'PayPal n’a pas renvoyé de token.' }
+try {
+  $tokenResponse = Invoke-RestMethod -Uri "$base/v1/oauth2/token" -Method Post `
+    -Headers @{ Authorization = "Basic $basic"; Accept = 'application/json' } `
+    -ContentType 'application/x-www-form-urlencoded' `
+    -Body 'grant_type=client_credentials'
+} catch {
+  throw @"
+Authentification PayPal refusée (invalid_client). Vérifiez dans le dashboard :
+  - que l'application est bien ouverte dans l'onglet $Mode (pas l'autre environnement) ;
+  - que le Client ID et le Secret appartiennent à la même application ;
+  - que le Secret a été régénéré puis recopié en entier.
+Si l'application est dans l'onglet Live, relancez avec -Mode live (à réserver à la production).
+"@
+}
+if (-not $tokenResponse.access_token) { throw "PayPal n'a pas renvoyé de token." }
 $auth = @{ Authorization = "Bearer $($tokenResponse.access_token)"; 'Content-Type' = 'application/json'; Accept = 'application/json' }
 
 function New-PayPalObject([string] $path, [hashtable] $body) {
