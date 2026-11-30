@@ -1,0 +1,15 @@
+.git
+node_modules
+apps/web/out
+apps/web/.next
+.wrangler
+coverage
+.env
+.env.*
+.dev.vars
+.dev.vars.*
+__pycache__
+*.pyc
+*.log
+docs
+vps/tests

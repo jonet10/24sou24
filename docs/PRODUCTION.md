@@ -214,6 +214,16 @@ Suivre [`vps/README.md`](../vps/README.md) :
 - installer l’unité systemd, puis confirmer que `/api/vps/sync` reçoit un heartbeat avec `engine_available: true` ;
 - lancer une vraie diffusion YouTube de test. Le statut `En direct` ne doit apparaître qu’après confirmation FFmpeg et heartbeat frais (< 30 s). Ne jamais simuler une diffusion.
 
+### Fly.io (alternative au PC local)
+
+Le même agent peut tourner sur une machine Linux always-on. Voir [`fly/README.md`](../fly/README.md) :
+
+- `fly.toml` à la racine, `fly/Dockerfile` (Python 3.12 + FFmpeg), aucun service entrant ;
+- `fly secrets set` alimenté par `fly/deploy.ps1` depuis `.dev.vars`, sans afficher le secret ;
+- region `iad`, `shared-cpu-1x` 512 Mo, pas d’auto-stop ;
+- le compte Fly doit avoir une carte bancaire (essai terminé) ;
+- l’egress YouTube reste facturé (~0,02 $/Go en Amérique du Nord/Europe).
+
 ## 9. Acceptance finale
 
 - [ ] `/health` : tous les indicateurs à `true`.
