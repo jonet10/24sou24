@@ -183,7 +183,10 @@ class StreamEngine:
         return self._available
 
     @staticmethod
-    def _default_popen(argv: list[str]) -> Any:
+    def _default_popen(argv: list[str], secrets: tuple[str, ...] | None = None) -> Any:
+        # `secrets` est transmis par tous les appels pour permettre les fakes de
+        # tests ; l'implémentation réelle n'en a pas besoin (journalisation redactée).
+        del secrets
         return subprocess.Popen(
             argv,
             stdout=subprocess.DEVNULL,

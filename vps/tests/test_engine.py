@@ -74,6 +74,18 @@ def make_engine(process):
     )
 
 
+class DefaultPopenTests(unittest.TestCase):
+    def test_accepts_the_secrets_argument(self):
+        process = engine.StreamEngine._default_popen(
+            [sys.executable, "-c", "pass"], ("url-secrete", "rtmp-secrete")
+        )
+        try:
+            self.assertEqual(process.wait(timeout=10), 0)
+        finally:
+            if process.stderr is not None:
+                process.stderr.close()
+
+
 class RedactionTests(unittest.TestCase):
     def test_masks_secrets_signature_and_rtmp(self):
         message = f"ffmpeg {RTMP} -> {SOURCE} jeton=cle-secrete-de-diffusion"
