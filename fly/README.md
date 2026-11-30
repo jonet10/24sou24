@@ -1,5 +1,12 @@
 # Moteur STREAM24 sur Fly.io
 
+## État actuel
+
+Application `stream24-engine-jftv1468` déployée dans `iad` (organisation H-Tec TV,
+compte `jftv1468@gmail.com`). Machine principale `80e967eade0d08` démarrée avec
+l’agent `fly-iad-01` et FFmpeg détecté ; machine standby arrêtée. L’agent du PC
+local est arrêté pour éviter les commandes de diffusion en double.
+
 Alternative au PC local : une machine Linux always-on exécute exactement le même
 agent que `vps/stream24_agent.py`. Aucun port n'est ouvert en entrée : l'agent
 interroge le Worker en HTTPS avec une signature HMAC.
