@@ -73,6 +73,29 @@ export function decideAction(desired: DesiredStatus, reported: ReportedStatus): 
   return desired === 'restarting' ? 'restart' : 'start';
 }
 
+/**
+ * Lit une clé RTMP chiffrée, dans son format historique (valeur brute) ou
+ * canonique (`{"streamKey": "..."}`). Les deux formats existent en base.
+ */
+export function parseStreamKey(plaintext: string): string {
+  const trimmed = plaintext.trim();
+  if (!trimmed) throw new Error('Clé absente');
+
+  try {
+    const parsed = JSON.parse(trimmed) as { streamKey?: unknown };
+    if (parsed && typeof parsed === 'object' && typeof parsed.streamKey === 'string') {
+      if (!parsed.streamKey.trim()) throw new Error('Clé absente');
+      return parsed.streamKey.trim();
+    }
+  } catch (error) {
+    if (error instanceof Error && error.message === 'Clé absente') throw error;
+    // Ancien format : le plaintext est directement la clé RTMP.
+  }
+
+  if (/[\s{}"]/.test(trimmed)) throw new Error('Clé invalide');
+  return trimmed;
+}
+
 /** Empêche toute clé RTMP ou URL signée d'apparaître dans les journaux. */
 export function redactLogs(message: string): string {
   return message
@@ -164,7 +187,7 @@ export async function handleCreateStream(request: Request, env: Env, cors: Heade
     );
   }
 
-  const encrypted = await encryptSecret(env.SECRETS_ENCRYPTION_KEY!, input.streamKey);
+  const encrypted = await encryptSecret(env.SECRETS_ENCRYPTION_KEY!, JSON.stringify({ streamKey: input.streamKey }));
   const { data: stream, error: insertError } = await supabase
     .from('streams')
     .insert({
@@ -441,11 +464,12 @@ export async function handleVpsSync(request: Request, env: Env, cors: HeadersIni
 
       let rtmpUrl: string;
       try {
-        const decrypted = JSON.parse(
-          await decryptSecret(env.SECRETS_ENCRYPTION_KEY!, fromByteaHex(secretRow.ciphertext), fromByteaHex(secretRow.iv)),
-        ) as { streamKey?: string };
-        if (!decrypted.streamKey) throw new Error('Clé absente');
-        rtmpUrl = `rtmp://a.rtmp.youtube.com/live2/${decrypted.streamKey}`;
+        const plain = await decryptSecret(
+          env.SECRETS_ENCRYPTION_KEY!,
+          fromByteaHex(secretRow.ciphertext),
+          fromByteaHex(secretRow.iv),
+        );
+        rtmpUrl = `rtmp://a.rtmp.youtube.com/live2/${parseStreamKey(plain)}`;
       } catch {
         await admin
           .from('streams')

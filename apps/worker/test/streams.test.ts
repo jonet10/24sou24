@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decideAction, redactLogs } from '../src/routes/streams';
+import { decideAction, parseStreamKey, redactLogs } from '../src/routes/streams';
 
 describe('decideAction', () => {
   it('arrête une diffusion active quand l’utilisateur demande l’arrêt', () => {
@@ -21,6 +21,21 @@ describe('decideAction', () => {
     expect(decideAction('paused', 'stopped')).toBeNull();
     expect(decideAction('restarting', 'live')).toBe('restart');
     expect(decideAction('restarting', 'idle')).toBe('restart');
+  });
+});
+
+describe('parseStreamKey', () => {
+  it('lit le format historique stocké en clair', () => {
+    expect(parseStreamKey('abcd-1234-efgh')).toBe('abcd-1234-efgh');
+  });
+
+  it('lit le format canonique JSON', () => {
+    expect(parseStreamKey('{"streamKey":"abcd-1234-efgh"}')).toBe('abcd-1234-efgh');
+  });
+
+  it('rejette une clé absente ou invalide', () => {
+    expect(() => parseStreamKey('   ')).toThrow('Clé absente');
+    expect(() => parseStreamKey('{"streamKey":""}')).toThrow('Clé absente');
   });
 });
 
