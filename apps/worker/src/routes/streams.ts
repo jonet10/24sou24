@@ -52,6 +52,7 @@ interface StreamRow {
   engine_run_id: string | null;
   restart_count: number;
   started_at: string | null;
+  last_heartbeat_at?: string | null;
   status_reason: string | null;
 }
 
@@ -94,6 +95,21 @@ export function parseStreamKey(plaintext: string): string {
 
   if (/[\s{}"]/.test(trimmed)) throw new Error('Clé invalide');
   return trimmed;
+}
+
+/** Au-delà de ce délai, un `starting` sans heartbeat est considéré comme perdu. */
+export const START_TIMEOUT_MS = 90_000;
+
+/** Détecte un démarrage envoyé à un moteur qui a disparu (redéploiement, crash). */
+export function isStaleStart(
+  row: Pick<StreamRow, 'desired_status' | 'reported_status' | 'started_at' | 'last_heartbeat_at'>,
+  now: number = Date.now(),
+): boolean {
+  if (row.reported_status !== 'starting' || row.desired_status === 'stopped') return false;
+  const started = row.started_at ? Date.parse(row.started_at) : Number.NaN;
+  if (!Number.isFinite(started) || now - started < START_TIMEOUT_MS) return false;
+  const heartbeat = row.last_heartbeat_at ? Date.parse(row.last_heartbeat_at) : Number.NaN;
+  return !Number.isFinite(heartbeat) || heartbeat < started;
 }
 
 /** Empêche toute clé RTMP ou URL signée d'apparaître dans les journaux. */
@@ -430,7 +446,7 @@ export async function handleVpsSync(request: Request, env: Env, cors: HeadersIni
   const { data: candidates, error: queryError } = await admin
     .from('streams')
     .select(
-      'id,user_id,video_id,channel_id,name,scheduled_at,desired_status,reported_status,repeat_enabled,engine_run_id,restart_count,started_at,status_reason',
+      'id,user_id,video_id,channel_id,name,scheduled_at,desired_status,reported_status,repeat_enabled,engine_run_id,restart_count,started_at,last_heartbeat_at,status_reason',
     )
     .in('desired_status', ['stopped', 'starting', 'live', 'paused', 'restarting'])
     .limit(50);
@@ -440,6 +456,14 @@ export async function handleVpsSync(request: Request, env: Env, cors: HeadersIni
 
   for (const row of (candidates ?? []) as StreamRow[]) {
     if (row.scheduled_at && Date.parse(row.scheduled_at) > Date.now()) continue;
+    if (isStaleStart(row)) {
+      await admin
+        .from('streams')
+        .update({ reported_status: 'idle', status_reason: 'Démarrage non confirmé, nouvelle tentative.' })
+        .eq('id', row.id);
+      await logStream(env, row.id, row.user_id, 'warning', 'Démarrage non confirmé par le moteur, nouvelle tentative.');
+      continue;
+    }
     const action = decideAction(row.desired_status, row.reported_status);
     if (!action) continue;
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decideAction, parseStreamKey, redactLogs } from '../src/routes/streams';
+import { decideAction, isStaleStart, parseStreamKey, redactLogs } from '../src/routes/streams';
 
 describe('decideAction', () => {
   it('arrête une diffusion active quand l’utilisateur demande l’arrêt', () => {
@@ -21,6 +21,32 @@ describe('decideAction', () => {
     expect(decideAction('paused', 'stopped')).toBeNull();
     expect(decideAction('restarting', 'live')).toBe('restart');
     expect(decideAction('restarting', 'idle')).toBe('restart');
+  });
+});
+
+describe('isStaleStart', () => {
+  const started = Date.parse('2026-01-02T12:00:00Z');
+
+  it('relance un démarrage resté sans heartbeat après le délai', () => {
+    expect(
+      isStaleStart(
+        { desired_status: 'starting', reported_status: 'starting', started_at: new Date(started).toISOString() },
+        started + 91_000,
+      ),
+    ).toBe(true);
+  });
+
+  it('attend tant que le délai n’est pas écoulé ou qu’un heartbeat existe', () => {
+    const row = {
+      desired_status: 'starting' as const,
+      reported_status: 'starting' as const,
+      started_at: new Date(started).toISOString(),
+    };
+    expect(isStaleStart(row, started + 60_000)).toBe(false);
+    expect(isStaleStart({ ...row, last_heartbeat_at: new Date(started + 80_000).toISOString() }, started + 91_000)).toBe(
+      false,
+    );
+    expect(isStaleStart({ ...row, desired_status: 'stopped' }, started + 91_000)).toBe(false);
   });
 });
 
