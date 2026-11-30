@@ -8,6 +8,7 @@ compatibility_flags = ["nodejs_compat"]
 ENVIRONMENT = "production"
 ALLOWED_ORIGINS = "https://stream24-app.pages.dev"
 FRONTEND_URL = "https://stream24-app.pages.dev"
+MAX_TOTAL_CONCURRENT_STREAMS = "12"
 
 [[r2_buckets]]
 binding = "VIDEOS_BUCKET"

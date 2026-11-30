@@ -294,6 +294,27 @@ export async function handleStreamCommand(request: Request, env: Env, cors: Head
         cors,
       );
     }
+
+    // Capacité globale du moteur : indépendante du quota utilisateur, elle
+    // protège le budget de trafic de l'hébergeur gratuit.
+    const configuredLimit = Number(env.MAX_TOTAL_CONCURRENT_STREAMS ?? '12');
+    const globalLimit =
+      Number.isSafeInteger(configuredLimit) && configuredLimit > 0 ? configuredLimit : 12;
+    const admin = adminSupabaseClient(env);
+    const { count: globalCount } = await admin
+      .from('streams')
+      .select('id', { count: 'exact', head: true })
+      .neq('id', streamId)
+      .neq('desired_status', 'stopped');
+    if ((globalCount ?? 0) >= globalLimit) {
+      return apiError(
+        403,
+        'ENGINE_CAPACITY_REACHED',
+        `Capacité du moteur atteinte (${globalLimit} diffusions simultanées maximum).`,
+        { limit: globalLimit },
+        cors,
+      );
+    }
   }
 
   const desiredByAction: Record<z.infer<typeof commandSchema>['action'], DesiredStatus> = {
@@ -370,10 +391,9 @@ export async function handleVpsSync(request: Request, env: Env, cors: HeadersIni
   const parsed = syncSchema.safeParse(body);
   if (!parsed.success) return apiError(400, 'VALIDATION_ERROR', 'Rapport VPS invalide.', parsed.error.issues, cors);
 
-  if (await isRateLimited(env, `vps:${parsed.data.vps_id}`, 120, 60)) {
-    return apiError(429, 'RATE_LIMITED', 'Trop de synchronisations VPS.', undefined, cors);
-  }
-
+  // Le sync VPS est authentifié par HMAC et borné à ±5 min dans `verifyVpsRequest`.
+  // Le faire passer par le KV consommerait ~17 000 écritures/jour pour un seul
+  // agent (poll de 5 s) et épuiserait le quota gratuit de 1 000 écritures.
   const admin = adminSupabaseClient(env);
   const nowIso = new Date().toISOString();
 

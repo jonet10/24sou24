@@ -108,7 +108,7 @@ export function initVideoUpload(input: {
   fileName: string;
   mimeType: string;
   sizeBytes: number;
-  durationSeconds?: number;
+  durationSeconds: number;
 }): Promise<VideoUploadInit> {
   return workerFetch<VideoUploadInit>('/api/videos/init', { method: 'POST', body: input });
 }

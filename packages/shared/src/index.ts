@@ -69,7 +69,8 @@ export const videoInitSchema = z.object({
   fileName: z.string().trim().min(1).max(255),
   mimeType: z.string().min(1).max(100),
   sizeBytes: z.number().int().positive(),
-  durationSeconds: z.number().positive().max(86400).optional(),
+  // Obligatoire pour vérifier le débit moyen avant d'autoriser l'import.
+  durationSeconds: z.number().positive().max(86400),
 });
 
 export const createStreamSchema = z.object({
@@ -95,6 +96,18 @@ export const ALLOWED_VIDEO_MIME_TYPES = [
 ] as const;
 
 export const MAX_VIDEO_BYTES = 5 * 1024 * 1024 * 1024;
+
+/**
+ * Débit moyen maximal d'une vidéo source, calibré pour 10 diffusions 24/7 sur
+ * l'offre Oracle Always Free (10 To/mois de trafic sortant).
+ */
+export const MAX_VIDEO_BITRATE_KBPS = 2500;
+
+/** Estime le débit moyen en kbit/s à partir de la taille et de la durée du fichier. */
+export function estimateBitrateKbps(sizeBytes: number, durationSeconds: number): number {
+  if (!Number.isFinite(sizeBytes) || !Number.isFinite(durationSeconds) || durationSeconds <= 0) return 0;
+  return (sizeBytes * 8) / durationSeconds / 1000;
+}
 
 export type StreamCommand = z.infer<typeof streamCommandSchema>['action'];
 

@@ -1,7 +1,12 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { ALLOWED_VIDEO_MIME_TYPES, MAX_VIDEO_BYTES } from '@stream24/shared';
+import {
+  ALLOWED_VIDEO_MIME_TYPES,
+  MAX_VIDEO_BITRATE_KBPS,
+  MAX_VIDEO_BYTES,
+  estimateBitrateKbps,
+} from '@stream24/shared';
 import {
   completeVideoUpload,
   deleteVideo,
@@ -47,6 +52,34 @@ const statusLabels: Record<string, string> = {
 };
 
 const accept = ALLOWED_VIDEO_MIME_TYPES.join(',');
+
+/** Lit la durée avec le lecteur HTML5, sans envoyer le fichier au serveur. */
+async function readVideoDuration(file: File): Promise<number> {
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    return await new Promise<number>((resolve, reject) => {
+      const video = document.createElement('video');
+      video.preload = 'metadata';
+      const release = () => {
+        video.removeAttribute('src');
+        video.load();
+      };
+      video.onloadedmetadata = () => {
+        const duration = video.duration;
+        release();
+        if (Number.isFinite(duration) && duration > 0) resolve(duration);
+        else reject(new Error('Durée illisible.'));
+      };
+      video.onerror = () => {
+        release();
+        reject(new Error('Durée illisible.'));
+      };
+      video.src = objectUrl;
+    });
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}
 
 export default function VideosPage() {
   const [videos, setVideos] = useState<VideoRow[]>([]);
@@ -129,6 +162,21 @@ export default function VideosPage() {
       return;
     }
 
+    let durationSeconds: number;
+    try {
+      durationSeconds = await readVideoDuration(file);
+    } catch {
+      setUploadError('Impossible de lire la durée de cette vidéo.');
+      return;
+    }
+    const estimatedKbps = estimateBitrateKbps(file.size, durationSeconds);
+    if (estimatedKbps > MAX_VIDEO_BITRATE_KBPS) {
+      setUploadError(
+        `Débit moyen estimé à ${Math.round(estimatedKbps)} kbit/s. Plafond : ${MAX_VIDEO_BITRATE_KBPS} kbit/s. Ré-encodez la vidéo avant l’import.`,
+      );
+      return;
+    }
+
     setUploading(true);
     let videoId: string | null = null;
     try {
@@ -137,6 +185,7 @@ export default function VideosPage() {
         fileName: file.name,
         mimeType: file.type,
         sizeBytes: file.size,
+        durationSeconds,
       });
       videoId = init.video.id;
 
@@ -273,7 +322,9 @@ export default function VideosPage() {
               {videos.length} / {quotas.max_videos} vidéos · {formatBytes(usedBytes)} /{' '}
               {formatBytes(quotas.max_storage_bytes)}
             </p>
-            <p className="text-app-muted">Types acceptés : MP4, WebM, MOV, MKV, MPEG · 5 Gio max.</p>
+            <p className="text-app-muted">
+              Types acceptés : MP4, WebM, MOV, MKV, MPEG · 5 Gio max · {MAX_VIDEO_BITRATE_KBPS} kbit/s max.
+            </p>
           </div>
           <div className="mt-3 h-2 overflow-hidden rounded-full bg-app-bg" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100, Math.round((usedBytes / quotas.max_storage_bytes) * 100))} aria-label="Espace de stockage utilisé">
             <div

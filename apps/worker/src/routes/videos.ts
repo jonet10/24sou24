@@ -1,5 +1,11 @@
 import { z } from 'zod';
-import { ALLOWED_VIDEO_MIME_TYPES, MAX_VIDEO_BYTES, videoInitSchema } from '@stream24/shared';
+import {
+  ALLOWED_VIDEO_MIME_TYPES,
+  MAX_VIDEO_BITRATE_KBPS,
+  MAX_VIDEO_BYTES,
+  estimateBitrateKbps,
+  videoInitSchema,
+} from '@stream24/shared';
 import type { Env } from '../types';
 import { authenticate } from '../lib/auth';
 import { inspectConfig } from '../lib/config';
@@ -134,6 +140,17 @@ export async function handleVideoInit(request: Request, env: Env, cors: HeadersI
     return apiError(413, 'FILE_TOO_LARGE', 'Le fichier dépasse la taille maximale autorisée.', undefined, cors);
   }
 
+  const estimatedBitrateKbps = estimateBitrateKbps(sizeBytes, durationSeconds);
+  if (estimatedBitrateKbps > MAX_VIDEO_BITRATE_KBPS) {
+    return apiError(
+      413,
+      'BITRATE_TOO_HIGH',
+      `Le débit moyen dépasse ${MAX_VIDEO_BITRATE_KBPS} kbit/s. Ré-encodez la vidéo avant de l’importer.`,
+      { maxKbps: MAX_VIDEO_BITRATE_KBPS, estimatedKbps: Math.round(estimatedBitrateKbps) },
+      cors,
+    );
+  }
+
   const billing = await getBillingSnapshot(env, userId);
   if (!billing) {
     return apiError(500, 'PROFILE_ERROR', 'Impossible de vérifier vos quotas.', undefined, cors);
@@ -172,7 +189,7 @@ export async function handleVideoInit(request: Request, env: Env, cors: HeadersI
     file_name: fileName,
     mime_type: mimeType,
     size_bytes: sizeBytes,
-    duration_seconds: durationSeconds ?? null,
+    duration_seconds: durationSeconds,
     status: 'uploading',
   });
   if (insertError) {

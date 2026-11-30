@@ -1,5 +1,9 @@
 # Moteur STREAM24 sur Fly.io
 
+> Migration en préparation : le dossier `oracle/` décrit le remplacement gratuit
+> par une VM Oracle Always Free. Fly reste actif et le live en cours ne doit pas
+> être arrêté avant validation explicite de la bascule.
+
 ## État actuel
 
 Application `stream24-engine-jftv1468` déployée dans `iad` (organisation H-Tec TV,

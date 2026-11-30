@@ -25,6 +25,10 @@ export interface Env {
   PAYPAL_PLAN_PRO?: string;
   PAYPAL_PLAN_BUSINESS?: string;
 
+  // Capacité totale du moteur FFmpeg (non secrète). Valeur par défaut : 12 flux,
+  // calibrée pour ~2,5 Mbit/s par flux sur l'offre Oracle Always Free.
+  MAX_TOTAL_CONCURRENT_STREAMS?: string;
+
   VIDEOS_BUCKET?: R2Bucket;
   RATE_LIMIT_KV?: KVNamespace;
 }
