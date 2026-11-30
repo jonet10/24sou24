@@ -1,7 +1,7 @@
 # Moteur STREAM24 sur Oracle Cloud Always Free
 
 Objectif : remplacer Fly.io par une machine gratuite permanente capable de piloter
-**jusqu'à 12 diffusions simultanées** en 24/7, sans carte débitée.
+**jusqu'à 11 diffusions simultanées** en 24/7, sans carte débitée.
 
 ## Limites à respecter
 
@@ -9,8 +9,9 @@ Objectif : remplacer Fly.io par une machine gratuite permanente capable de pilot
   d'origine du compte. Aucune ouverture de port entrant : l'agent appelle le Worker
   en HTTPS et signe chaque requête avec un HMAC.
 - Trafic sortant offert par Always Free : **10 To/mois**. Avec un bitrate source
-  plafonné à **2 500 kbit/s**, 12 flux 24/7 consomment environ 9,7 To/mois.
-- Le Worker applique aussi une capacité globale de **12 flux**
+  plafonné à **2 500 kbit/s**, 11 flux 24/7 consomment environ 8,9 To/mois,
+  soit une marge pour l'overhead TCP/FLV.
+- Le Worker applique aussi une capacité globale de **11 flux**
   (`MAX_TOTAL_CONCURRENT_STREAMS`) et refuse tout import vidéo dont le débit moyen
   estimé dépasse 2 500 kbit/s.
 - Le bitrate est calculé côté navigateur et vérifié côté Worker à partir de

@@ -297,9 +297,9 @@ export async function handleStreamCommand(request: Request, env: Env, cors: Head
 
     // Capacité globale du moteur : indépendante du quota utilisateur, elle
     // protège le budget de trafic de l'hébergeur gratuit.
-    const configuredLimit = Number(env.MAX_TOTAL_CONCURRENT_STREAMS ?? '12');
+    const configuredLimit = Number(env.MAX_TOTAL_CONCURRENT_STREAMS ?? '11');
     const globalLimit =
-      Number.isSafeInteger(configuredLimit) && configuredLimit > 0 ? configuredLimit : 12;
+      Number.isSafeInteger(configuredLimit) && configuredLimit > 0 ? configuredLimit : 11;
     const admin = adminSupabaseClient(env);
     const { count: globalCount } = await admin
       .from('streams')
