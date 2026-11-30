@@ -20,6 +20,18 @@ describe('isRateLimited', () => {
     expect(await isRateLimited(env, 'ip:5.6.7.8', 1, 60, now + 61_000)).toBe(false);
   });
 
+  it('dégrade sur le compteur local si le quota d’écritures KV est épuisé', async () => {
+    const kv = {
+      get: async () => null,
+      put: async () => {
+        throw new Error('KV put() limit exceeded for the day.');
+      },
+    };
+    const env = { RATE_LIMIT_KV: kv } as unknown as Env;
+    expect(await isRateLimited(env, 'user:quota', 1, 60, now)).toBe(false);
+    expect(await isRateLimited(env, 'user:quota', 1, 60, now + 1000)).toBe(true);
+  });
+
   it('utilise le KV quand il est disponible', async () => {
     const store = new Map<string, string>();
     const kv = {
