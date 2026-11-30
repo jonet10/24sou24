@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { parseByteRange, sanitizeFileName } from '../src/routes/videos';
+import { parseByteRange, sanitizeFileName, videoIdFromPlayUrl } from '../src/routes/videos';
+
+describe('videoIdFromPlayUrl', () => {
+  it('extrait l’identifiant avant le segment play-url', () => {
+    const id = '201118e1-425f-4a79-b1cc-4083242cc755';
+    expect(videoIdFromPlayUrl(`/api/videos/${id}/play-url`)).toBe(id);
+    expect(videoIdFromPlayUrl('/api/videos/201118e1-425f-4a79-b1cc-4083242cc755')).toBe('');
+  });
+});
 
 describe('sanitizeFileName', () => {
   it('supprime les chemins et les caractères dangereux', () => {

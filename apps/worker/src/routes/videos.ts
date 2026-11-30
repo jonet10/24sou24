@@ -23,6 +23,11 @@ interface VideoRow {
   deleted_at: string | null;
 }
 
+/** Extrait l'identifiant de `/api/videos/<id>/play-url` (le dernier segment est `play-url`). */
+export function videoIdFromPlayUrl(pathname: string): string {
+  return pathname.match(/^\/api\/videos\/([^/]+)\/play-url$/)?.[1] ?? '';
+}
+
 export function sanitizeFileName(fileName: string): string {
   const baseName = fileName.split(/[\\/]/).pop() ?? 'video';
   const normalized = baseName
@@ -286,7 +291,7 @@ export async function handleVideoPlayUrl(request: Request, env: Env, cors: Heade
     return apiError(429, 'RATE_LIMITED', 'Trop de demandes de lecture. Réessayez dans une minute.', undefined, cors);
   }
 
-  const videoId = new URL(request.url).pathname.split('/').filter(Boolean).pop() ?? '';
+  const videoId = videoIdFromPlayUrl(new URL(request.url).pathname);
   if (!z.uuid().safeParse(videoId).success) return apiError(400, 'VALIDATION_ERROR', 'Identifiant invalide.', undefined, cors);
 
   const video = await findOwnedVideo(env, token, userId, videoId);
