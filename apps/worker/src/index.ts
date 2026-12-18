@@ -12,6 +12,14 @@ import {
   handleVideoInit,
   handleVideoPlayUrl,
 } from './routes/videos';
+import {
+  handleMediaAssetComplete,
+  handleMediaAssetDelete,
+  handleMediaAssetFail,
+  handleMediaAssetInit,
+  handleMediaAssetPlayUrl,
+  handleSignedAsset,
+} from './routes/media';
 import { handleOAuthCallback, handleOAuthStart, handleRevokeChannel } from './routes/youtube';
 import {
   handleCreateStream,
@@ -116,8 +124,31 @@ const worker: ExportedHandler<Env> = {
         return handleVideoDelete(request, env, cors);
       }
 
+      if (url.pathname === '/api/media-assets/init' && request.method === 'POST') {
+        return handleMediaAssetInit(request, env, cors);
+      }
+
+      if (url.pathname === '/api/media-assets/complete' && request.method === 'POST') {
+        return handleMediaAssetComplete(request, env, cors);
+      }
+
+      if (/^\/api\/media-assets\/[^/]+\/fail$/.test(url.pathname) && request.method === 'POST') {
+        return handleMediaAssetFail(request, env, cors);
+      }
+
+      if (/^\/api\/media-assets\/[^/]+\/play-url$/.test(url.pathname) && request.method === 'GET') {
+        return handleMediaAssetPlayUrl(request, env, cors);
+      }
+
+      if (/^\/api\/media-assets\/[^/]+$/.test(url.pathname) && request.method === 'DELETE') {
+        return handleMediaAssetDelete(request, env, cors);
+      }
+
       if (/^\/api\/media\/[^/]+$/.test(url.pathname) && request.method === 'GET') {
-        return handleMedia(request, env, cors);
+        // Sert les vidéos (IDs vidéo) et les médias signés (IDs media_assets).
+        const media = await handleMedia(request, env, cors);
+        if (media.status !== 404) return media;
+        return handleSignedAsset(request, env, cors);
       }
 
       if (url.pathname === '/api/youtube/oauth/start' && request.method === 'GET') {

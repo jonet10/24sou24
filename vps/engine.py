@@ -13,6 +13,7 @@ import re
 import shutil
 import signal
 import subprocess
+import tempfile
 import threading
 import time
 import uuid
@@ -86,6 +87,58 @@ def build_ffmpeg_command(source_url: str, rtmp_url: str, loop: bool = True) -> l
     ]
 
 
+def _escape_concat_path(value: str) -> str:
+    # Format concat FFmpeg : échappe les apostrophes et backslashes.
+    return value.replace("\\", "\\\\").replace("'", "\\'")
+
+
+def write_audio_playlist(audio_urls: list[str], path: str) -> None:
+    lines = [f"file '{_escape_concat_path(url)}'\n" for url in audio_urls]
+    with open(path, "w", encoding="utf-8") as handle:
+        handle.writelines(lines)
+
+
+def build_audio_visual_command(
+    playlist_path: str,
+    visual_url: str,
+    visual_mime: str,
+    rtmp_url: str,
+) -> list[str]:
+    """Image/GIF en boucle + playlist audio en boucle, encodage RTMP compatible YouTube."""
+    is_gif = visual_mime.lower() == "image/gif"
+    cmd = ["ffmpeg", "-hide_banner", "-nostdin", "-loglevel", "info"]
+    if not is_gif:
+        cmd += ["-loop", "1", "-framerate", "30", "-i", visual_url]
+    else:
+        cmd += ["-ignore_loop", "0", "-stream_loop", "-1", "-i", visual_url]
+    # -re cadence l'audio pour un flux temps réel ; la playlist est lue en boucle.
+    cmd += [
+        "-re",
+        "-stream_loop", "-1",
+        "-f", "concat",
+        "-safe", "0",
+        "-protocol_whitelist", "file,http,https,tcp,tls,crypto",
+        "-i", playlist_path,
+        "-map", "0:v:0",
+        "-map", "1:a:0",
+        "-vf", "scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2,format=yuv420p",
+        "-c:v", "libx264",
+        "-preset", "veryfast",
+        "-tune", "stillimage" if not is_gif else "zerolatency",
+        "-r", "30",
+        "-g", "60",
+        "-b:v", "2000k",
+        "-maxrate", "2500k",
+        "-bufsize", "5000k",
+        "-c:a", "aac",
+        "-b:a", "128k",
+        "-ar", "44100",
+        "-f", "flv",
+        rtmp_url,
+    ]
+    return cmd
+
+
 def _is_uuid(value: Any) -> bool:
     if not isinstance(value, str) or not _UUID_PATTERN.fullmatch(value):
         return False
@@ -108,14 +161,39 @@ def validate_action(action: Any) -> dict[str, Any] | None:
     if action_type in ("start", "restart"):
         if not _is_uuid(action.get("runId")):
             return None
-        source = action.get("sourceUrl")
         rtmp = action.get("rtmpUrl")
-        if not isinstance(source, str) or not source.startswith("https://"):
-            return None
         if not isinstance(rtmp, str) or not rtmp.startswith("rtmp://"):
+            return None
+        mode = action.get("mode", "video")
+        if mode == "audio_visual":
+            visual = action.get("visualUrl")
+            audio_urls = action.get("audioUrls")
+            visual_mime = action.get("visualMimeType")
+            if not isinstance(visual, str) or not visual.startswith("https://"):
+                return None
+            if not isinstance(audio_urls, list) or not audio_urls or len(audio_urls) > 20:
+                return None
+            if not all(isinstance(u, str) and u.startswith("https://") for u in audio_urls):
+                return None
+            if not isinstance(visual_mime, str) or visual_mime.lower() not in ("image/jpeg", "image/png", "image/gif"):
+                return None
+            return {
+                "type": action_type,
+                "mode": "audio_visual",
+                "streamId": action["streamId"],
+                "runId": action["runId"],
+                "visualUrl": visual,
+                "visualMimeType": visual_mime.lower(),
+                "audioUrls": audio_urls,
+                "rtmpUrl": rtmp,
+                "loop": bool(action.get("loop", True)),
+            }
+        source = action.get("sourceUrl")
+        if not isinstance(source, str) or not source.startswith("https://"):
             return None
         return {
             "type": action_type,
+            "mode": "video",
             "streamId": action["streamId"],
             "runId": action["runId"],
             "sourceUrl": source,
@@ -157,6 +235,7 @@ class ManagedStream:
     last_message: str = ""
     last_cpu_ticks: int | None = None
     last_sample_at: float = 0.0
+    playlist_path: str | None = None
 
 
 class StreamEngine:
@@ -225,6 +304,15 @@ class StreamEngine:
         except (OSError, AttributeError, ProcessLookupError):
             pass
 
+    def _cleanup_playlist(self, managed: ManagedStream) -> None:
+        if not managed.playlist_path:
+            return
+        try:
+            os.remove(managed.playlist_path)
+        except OSError:
+            pass
+        managed.playlist_path = None
+
     def _terminate(self, managed: ManagedStream) -> None:
         managed.stopped_by_agent = True
         self._signal(managed, SIGTERM)
@@ -232,6 +320,7 @@ class StreamEngine:
             managed.process.wait(timeout=5)
         except (OSError, AttributeError, subprocess.TimeoutExpired):
             self._signal(managed, SIGKILL)
+        self._cleanup_playlist(managed)
 
     def start(self, action: dict[str, Any]) -> None:
         """Démarre (ou redémarre) une diffusion. Les URL ne sont jamais journalisées."""
@@ -241,11 +330,34 @@ class StreamEngine:
         if existing:
             self._terminate(existing)
 
-        argv = build_ffmpeg_command(action["sourceUrl"], action["rtmpUrl"], action["loop"])
-        secrets = (action["sourceUrl"], action["rtmpUrl"])
+        playlist_path: str | None = None
+        if action.get("mode") == "audio_visual":
+            fd, playlist_path = tempfile.mkstemp(prefix="stream24-playlist-", suffix=".txt")
+            os.close(fd)
+            try:
+                write_audio_playlist(action["audioUrls"], playlist_path)
+            except OSError as exc:
+                try:
+                    os.remove(playlist_path)
+                except OSError:
+                    pass
+                self._finished.append((stream_id, run_id, f"Impossible de préparer la playlist audio : {redact(str(exc))}"))
+                self._logger.error("Playlist audio impossible pour %s (run %s).", stream_id, run_id)
+                return
+            argv = build_audio_visual_command(playlist_path, action["visualUrl"], action["visualMimeType"], action["rtmpUrl"])
+            secrets = (action["visualUrl"], action["rtmpUrl"], *tuple(action["audioUrls"]))
+        else:
+            argv = build_ffmpeg_command(action["sourceUrl"], action["rtmpUrl"], action["loop"])
+            secrets = (action["sourceUrl"], action["rtmpUrl"])
+
         try:
             process = self._popen(argv, secrets)
         except (OSError, subprocess.SubprocessError) as exc:
+            if playlist_path:
+                try:
+                    os.remove(playlist_path)
+                except OSError:
+                    pass
             self._finished.append((stream_id, run_id, f"Impossible de lancer FFmpeg : {redact(str(exc), secrets)}"))
             self._logger.error("Lancement FFmpeg impossible pour %s (run %s).", stream_id, run_id)
             return
@@ -256,6 +368,7 @@ class StreamEngine:
             process=process,
             started_at=self._now(),
             secrets=secrets,
+            playlist_path=playlist_path,
         )
         self._streams[stream_id] = managed
         self._logger.info("FFmpeg démarré pour la diffusion %s (exécution %s).", stream_id, run_id)
@@ -291,6 +404,7 @@ class StreamEngine:
             exit_code = managed.process.poll()
             if exit_code is not None:
                 del self._streams[stream_id]
+                self._cleanup_playlist(managed)
                 if managed.stopped_by_agent:
                     self._finished.append((stream_id, managed.run_id, "Arrêt confirmé par FFmpeg."))
                 else:

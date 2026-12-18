@@ -28,6 +28,8 @@ export interface Env {
   // Capacité totale du moteur FFmpeg (non secrète). Valeur par défaut : 11 flux,
   // calibrée pour ~2,5 Mbit/s par flux sur l'offre Oracle Always Free.
   MAX_TOTAL_CONCURRENT_STREAMS?: string;
+  // Lives image+MP3 encodés en temps réel (CPU). Défaut : 2.
+  MAX_AUDIO_VISUAL_STREAMS?: string;
 
   VIDEOS_BUCKET?: R2Bucket;
   RATE_LIMIT_KV?: KVNamespace;

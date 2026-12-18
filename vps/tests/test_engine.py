@@ -118,6 +118,20 @@ class ValidationTests(unittest.TestCase):
             engine.validate_action({"type": "stop", "streamId": STREAM_ID, "runId": RUN_ID})["type"],
             "stop",
         )
+        av = engine.validate_action({
+            "type": "start", "mode": "audio_visual", "streamId": STREAM_ID, "runId": RUN_ID,
+            "visualUrl": "https://r2.example/cover.png", "visualMimeType": "image/png",
+            "audioUrls": ["https://r2.example/a.mp3"], "rtmpUrl": RTMP, "loop": True,
+        })
+        self.assertEqual(av["mode"], "audio_visual")
+
+    def test_rejects_invalid_audio_visual(self):
+        bad = {
+            "type": "start", "mode": "audio_visual", "streamId": STREAM_ID, "runId": RUN_ID,
+            "visualUrl": "http://bad", "visualMimeType": "image/png",
+            "audioUrls": ["https://r2.example/a.mp3"], "rtmpUrl": RTMP,
+        }
+        self.assertIsNone(engine.validate_action(bad))
 
     def test_rejects_unsafe_actions(self):
         self.assertIsNone(engine.validate_action({"type": "restart", "streamId": STREAM_ID, "runId": RUN_ID, "sourceUrl": "http://x", "rtmpUrl": RTMP}))

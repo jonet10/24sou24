@@ -149,15 +149,61 @@ export interface CreatedStream {
   };
 }
 
-export function createStream(input: {
-  name: string;
-  videoId: string;
-  channelId: string;
-  streamKey: string;
-  scheduledAt?: string | null;
-  repeatEnabled: boolean;
-}): Promise<CreatedStream> {
+export type CreateStreamInput =
+  | {
+      mode?: 'video';
+      name: string;
+      videoId: string;
+      channelId: string;
+      streamKey: string;
+      scheduledAt?: string | null;
+      repeatEnabled: boolean;
+    }
+  | {
+      mode: 'audio_visual';
+      name: string;
+      visualMediaId: string;
+      audioMediaIds: string[];
+      channelId: string;
+      streamKey: string;
+      scheduledAt?: string | null;
+      repeatEnabled: boolean;
+    };
+
+export function createStream(input: CreateStreamInput): Promise<CreatedStream> {
   return workerFetch<CreatedStream>('/api/streams', { method: 'POST', body: input });
+}
+
+export interface MediaAssetUploadInit {
+  asset: { id: string; kind: 'image' | 'audio'; title: string; status: string };
+  upload: { url: string; headers: Record<string, string>; expiresAt: string; expiresIn: number };
+}
+
+export function initMediaAssetUpload(input: {
+  kind: 'image' | 'audio';
+  title: string;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  durationSeconds?: number;
+}): Promise<MediaAssetUploadInit> {
+  return workerFetch<MediaAssetUploadInit>('/api/media-assets/init', { method: 'POST', body: input });
+}
+
+export function completeMediaAssetUpload(assetId: string): Promise<{ asset: { id: string; status: string } }> {
+  return workerFetch('/api/media-assets/complete', { method: 'POST', body: { assetId } });
+}
+
+export function failMediaAssetUpload(assetId: string, reason: string): Promise<unknown> {
+  return workerFetch(`/api/media-assets/${assetId}/fail`, { method: 'POST', body: { assetId, reason } });
+}
+
+export function getMediaAssetPlayUrl(assetId: string): Promise<{ url: string; expiresAt: string }> {
+  return workerFetch(`/api/media-assets/${assetId}/play-url`);
+}
+
+export function deleteMediaAsset(assetId: string): Promise<{ deleted: true; id: string }> {
+  return workerFetch(`/api/media-assets/${assetId}`, { method: 'DELETE' });
 }
 
 export function sendStreamCommand(

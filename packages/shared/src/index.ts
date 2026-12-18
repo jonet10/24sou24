@@ -53,6 +53,22 @@ export const VISIBLE_STATUS_LABELS: Record<VisibleStatus, string> = {
   erreur: 'Erreur',
 };
 
+export const ALLOWED_VIDEO_MIME_TYPES = [
+  'video/mp4',
+  'video/webm',
+  'video/quicktime',
+  'video/x-matroska',
+  'video/mpeg',
+] as const;
+
+export const ALLOWED_IMAGE_MIME_TYPES = ['image/jpeg', 'image/png', 'image/gif'] as const;
+export const ALLOWED_AUDIO_MIME_TYPES = ['audio/mpeg', 'audio/mp3'] as const;
+
+export const MAX_VIDEO_BYTES = 5 * 1024 * 1024 * 1024;
+export const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+export const MAX_AUDIO_BYTES = 50 * 1024 * 1024;
+export const MAX_AUDIO_TRACKS = 20;
+
 export const signUpSchema = z.object({
   email: z.email(),
   password: z.string().min(12, '12 caractères minimum').max(128),
@@ -73,29 +89,56 @@ export const videoInitSchema = z.object({
   durationSeconds: z.number().positive().max(86400),
 });
 
-export const createStreamSchema = z.object({
+export const mediaAssetKindSchema = z.enum(['image', 'audio']);
+export type MediaAssetKind = z.infer<typeof mediaAssetKindSchema>;
+
+export const mediaAssetInitSchema = z.object({
+  kind: mediaAssetKindSchema,
+  title: z.string().trim().min(1).max(200),
+  fileName: z.string().trim().min(1).max(255),
+  mimeType: z.string().min(1).max(100),
+  sizeBytes: z.number().int().positive(),
+  durationSeconds: z.number().positive().max(86400).optional(),
+});
+
+export const createVideoStreamSchema = z.object({
+  mode: z.literal('video').default('video'),
   name: z.string().trim().min(1).max(200),
   videoId: z.uuid(),
   channelId: z.uuid(),
   scheduledAt: z.iso.datetime().optional().nullable(),
   repeatEnabled: z.boolean().default(true),
-  // La clé n'est jamais renvoyée au frontend après enregistrement.
   streamKey: z.string().trim().min(10).max(255),
 });
+
+export const createAudioVisualStreamSchema = z.object({
+  mode: z.literal('audio_visual'),
+  name: z.string().trim().min(1).max(200),
+  visualMediaId: z.uuid(),
+  audioMediaIds: z.array(z.uuid()).min(1).max(MAX_AUDIO_TRACKS),
+  channelId: z.uuid(),
+  scheduledAt: z.iso.datetime().optional().nullable(),
+  repeatEnabled: z.boolean().default(true),
+  streamKey: z.string().trim().min(10).max(255),
+});
+
+const createStreamSchemaBase = z.discriminatedUnion('mode', [
+  createVideoStreamSchema,
+  createAudioVisualStreamSchema,
+]);
+
+export const createStreamSchema = z.preprocess((value) => {
+  if (value && typeof value === 'object' && !('mode' in (value as Record<string, unknown>))) {
+    return { ...(value as Record<string, unknown>), mode: 'video' };
+  }
+  return value;
+}, createStreamSchemaBase);
 
 export const streamCommandSchema = z.object({
   action: z.enum(['start', 'stop', 'pause', 'restart']),
 });
 
-export const ALLOWED_VIDEO_MIME_TYPES = [
-  'video/mp4',
-  'video/webm',
-  'video/quicktime',
-  'video/x-matroska',
-  'video/mpeg',
-] as const;
 
-export const MAX_VIDEO_BYTES = 5 * 1024 * 1024 * 1024;
 
 /**
  * Débit moyen maximal d'une vidéo source, calibré pour 10 diffusions 24/7 sur

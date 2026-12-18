@@ -22,6 +22,7 @@ import { getSupabase } from '@/lib/supabase';
 const navigation = [
   { href: '/dashboard', label: 'Tableau de bord', icon: DashboardIcon },
   { href: '/videos', label: 'Mes vidéos', icon: VideoIcon },
+  { href: '/media', label: 'Image + MP3', icon: ChannelIcon },
   { href: '/channels', label: 'Mes chaînes', icon: ChannelIcon },
   { href: '/streams', label: 'Diffusions', icon: BroadcastIcon },
   { href: '/history', label: 'Historique', icon: HistoryIcon },
@@ -37,6 +38,7 @@ const adminNavigation = [
 const pageTitles: Record<string, string> = {
   '/dashboard': 'Tableau de bord',
   '/videos': 'Mes vidéos',
+  '/media': 'Image + MP3',
   '/channels': 'Mes chaînes',
   '/streams': 'Diffusions',
   '/history': 'Historique',
