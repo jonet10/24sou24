@@ -3,10 +3,13 @@ param(
   [string]$VmHost,
   [string]$User = 'ubuntu',
   [string]$CredentialsFile = (Join-Path $env:TEMP 'opencode\stream24-oracle-vps.env'),
-  [string]$RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+  [string]$RepoRoot = ''
 )
 
 $ErrorActionPreference = 'Stop'
+if (-not $RepoRoot) {
+  $RepoRoot = (Resolve-Path (Join-Path (Split-Path -Parent $MyInvocation.MyCommand.Path) '..')).Path
+}
 
 if (-not (Test-Path $CredentialsFile)) {
   throw "Fichier d'identifiants introuvable. Lancez d'abord oracle\\prepare-credentials.ps1."
@@ -28,13 +31,13 @@ $sshArgs = @('-o', 'StrictHostKeyChecking=accept-new')
 & ssh @sshArgs $target "mkdir -p $stage" | Out-Null
 if ($LASTEXITCODE -ne 0) { throw 'Connexion SSH impossible.' }
 
-& scp $agent "$target:$stage/stream24_agent.py" | Out-Null
+& scp $agent "${target}:${stage}/stream24_agent.py" | Out-Null
 if ($LASTEXITCODE -ne 0) { throw "Copie impossible : $agent" }
-& scp $engine "$target:$stage/engine.py" | Out-Null
+& scp $engine "${target}:${stage}/engine.py" | Out-Null
 if ($LASTEXITCODE -ne 0) { throw "Copie impossible : $engine" }
-& scp $setup "$target:$stage/setup-vm.sh" | Out-Null
+& scp $setup "${target}:${stage}/setup-vm.sh" | Out-Null
 if ($LASTEXITCODE -ne 0) { throw "Copie impossible : $setup" }
-& scp $CredentialsFile "$target:/tmp/stream24-agent.env" | Out-Null
+& scp $CredentialsFile "${target}:/tmp/stream24-agent.env" | Out-Null
 if ($LASTEXITCODE -ne 0) { throw "Copie impossible : $CredentialsFile" }
 
 & ssh @sshArgs $target "bash $stage/setup-vm.sh $stage"

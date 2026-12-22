@@ -10,7 +10,10 @@ $directory = Split-Path -Parent $OutputFile
 New-Item -ItemType Directory -Force -Path $directory | Out-Null
 
 # Secret HMAC neuf : rotation au moment de la bascule, jamais affiché.
-$bytes = [System.Security.Cryptography.RandomNumberGenerator]::GetBytes(32)
+$rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+$bytes = New-Object byte[] 32
+$rng.GetBytes($bytes)
+$rng.Dispose()
 $secret = [Convert]::ToBase64String($bytes).Replace('+', '-').Replace('/', '_').TrimEnd('=')
 
 $lines = @(

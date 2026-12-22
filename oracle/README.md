@@ -5,9 +5,12 @@ Objectif : remplacer Fly.io par une machine gratuite permanente capable de pilot
 
 ## Limites à respecter
 
-- Forme : `VM.Standard.A1.Flex` (ARM Ampere), **2 OCPU / 12 Go**, dans la région
-  d'origine du compte. Aucune ouverture de port entrant : l'agent appelle le Worker
-  en HTTPS et signe chaque requête avec un HMAC.
+- Forme retenue : `VM.Standard.A2.Flex` (ARM Ampere), **1 OCPU / 6 Go / disque 50 Go**
+  (Oracle impose un boot ≥ 50 Go), en `us-chicago-1`. Cette taille laisse 1 OCPU,
+  6 Go et ~50 Go sur les quotas Always Free pour le futur serveur de messagerie
+  (`cloudphone-server` reste intact). Stockage total utilisé : 150 Go / 200 Go.
+  Aucune ouverture de port entrant : l'agent appelle le Worker en HTTPS et signe
+  chaque requête avec un HMAC.
 - Trafic sortant offert par Always Free : **10 To/mois**. Avec un bitrate source
   plafonné à **2 500 kbit/s**, 11 flux 24/7 consomment environ 8,9 To/mois,
   soit une marge pour l'overhead TCP/FLV.
@@ -24,8 +27,8 @@ Objectif : remplacer Fly.io par une machine gratuite permanente capable de pilot
 
 1. Créer un compte Oracle Cloud **Always Free** (carte demandée pour vérification
    d'identité, aucun débit tant que l'on reste dans les limites).
-2. Dans la région d'origine, créer une instance Ubuntu ARM :
-   `VM.Standard.A1.Flex`, 2 OCPU, 12 Go de RAM, disque d'amorçage ≥ 47 Go.
+2. Créer une instance Ubuntu 22.04 ARM : `VM.Standard.A2.Flex`, 1 OCPU, 6 Go de
+   RAM, disque d'amorçage de 50 Go minimum (47 Go est refusé par Oracle).
    Si Oracle répond `Out of host capacity`, réessayer dans un autre domaine de
    disponibilité ou plus tard.
 3. Ajouter la clé SSH publique et noter l'adresse IP publique. Aucun port entrant
@@ -101,6 +104,8 @@ avec `last_heartbeat_at` à moins de 30 secondes. Si une vidéo est refusée ave
 
 ## État Fly.io
 
-Fly reste la machine active jusqu'à la bascule. Le live en cours ne doit pas être
-interrompu avant validation explicite. Après bascule, l'application Fly peut être
-mise à l'arrêt pour supprimer le coût de compute et d'egress.
+Le live « Ma Vie » a été arrêté avant la bascule : il n'y a plus de diffusion à
+protéger sur Fly. Le jeton `FlyV1` ayant été exposé dans un chat, il est révoqué :
+la CLI renvoie `unauthorized` et ne peut plus piloter la machine
+`80e967eade0d08`. Arrêter l'application `stream24-engine-jftv1468` depuis le
+dashboard Fly pour supprimer le coût de compute et d'egress.
