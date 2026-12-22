@@ -214,9 +214,12 @@ Suivre [`vps/README.md`](../vps/README.md) :
 - installer l’unité systemd, puis confirmer que `/api/vps/sync` reçoit un heartbeat avec `engine_available: true` ;
 - lancer une vraie diffusion YouTube de test. Le statut `En direct` ne doit apparaître qu’après confirmation FFmpeg et heartbeat frais (< 30 s). Ne jamais simuler une diffusion.
 
-### Fly.io (alternative au PC local)
+### Fly.io (décommissionné, historique)
 
-Le même agent peut tourner sur une machine Linux always-on. Voir [`fly/README.md`](../fly/README.md) :
+Le moteur actif est la VM Oracle Always Free `stream24-engine` (`oracle/`), sans
+coût d’egress dans la limite Always Free. L’ancienne application Fly
+`stream24-engine-jftv1468` est à arrêter/supprimer depuis le dashboard Fly ; son
+jeton `FlyV1` exposé est révoqué. Voir [`fly/README.md`](../fly/README.md) :
 
 - `fly.toml` à la racine, `fly/Dockerfile` (Python 3.12 + FFmpeg), aucun service entrant ;
 - `fly secrets set` alimenté par `fly/deploy.ps1` depuis `.dev.vars`, sans afficher le secret ;

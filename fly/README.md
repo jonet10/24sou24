@@ -1,8 +1,12 @@
 # Moteur STREAM24 sur Fly.io
 
-> Migration en préparation : le dossier `oracle/` décrit le remplacement gratuit
-> par une VM Oracle Always Free. Fly reste actif et le live en cours ne doit pas
-> être arrêté avant validation explicite de la bascule.
+> **DÉCOMMISSIONNÉ** : le moteur tourne désormais sur la VM Oracle Always Free
+> `stream24-engine` (`oracle/`). Le code du Worker et du frontend n’a plus aucune
+> dépendance à Fly, et aucun secret Fly n’est configuré. Les instructions ci-dessous
+> sont conservées uniquement à titre d’historique ; ne pas redéployer sur Fly.
+> Le jeton `FlyV1` exposé dans un chat est révoqué : la CLI renvoie `unauthorized`.
+> Arrêter puis supprimer l’application `stream24-engine-jftv1468` depuis le
+> dashboard Fly pour supprimer tout coût résiduel.
 
 ## État actuel
 
