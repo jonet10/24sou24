@@ -126,7 +126,15 @@ export async function handleOAuthCallback(request: Request, env: Env): Promise<R
       'https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true',
       { headers: { Authorization: `Bearer ${tokens.access_token}` } },
     );
-    if (!channelResponse.ok) return frontendRedirect(env, { oauth: 'error', reason: 'channel_lookup' });
+    if (!channelResponse.ok) {
+      const googleErrorBody = await channelResponse.text().catch(() => '');
+      console.error(
+        'YouTube channels.list refusé',
+        channelResponse.status,
+        googleErrorBody.slice(0, 400).replace(/[A-Za-z0-9_-]{30,}/g, '[redacted]'),
+      );
+      return frontendRedirect(env, { oauth: 'error', reason: 'channel_lookup' });
+    }
 
     const channelPayload = (await channelResponse.json()) as { items?: YouTubeChannelResponse[] };
     const channel = channelPayload.items?.[0];

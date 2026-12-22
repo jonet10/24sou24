@@ -160,6 +160,10 @@ export async function handleCreateStream(request: Request, env: Env, cors: Heade
   }
   const parsed = createStreamSchema.safeParse(body);
   if (!parsed.success) {
+    console.warn(
+      'Création de diffusion refusée',
+      parsed.error.issues.map((issue) => issue.path.join('.')).join(','),
+    );
     return apiError(400, 'VALIDATION_ERROR', 'Données de diffusion invalides.', parsed.error.issues, cors);
   }
   const input = parsed.data;

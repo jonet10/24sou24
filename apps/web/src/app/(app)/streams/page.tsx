@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import Link from 'next/link';
-import { toVisibleStatus, type DesiredStatus, type ReportedStatus } from '@stream24/shared';
+import { MAX_AUDIO_TRACKS, MAX_VIDEO_TRACKS, toVisibleStatus, type DesiredStatus, type ReportedStatus } from '@stream24/shared';
 import {
   createStream,
   deleteStream,
@@ -118,8 +118,14 @@ export default function StreamsPage() {
     void load();
   }, [load]);
 
-  function toggleIn(current: string[], id: string): string[] {
-    return current.includes(id) ? current.filter((x) => x !== id) : [...current, id];
+  function toggleIn(current: string[], id: string, max: number, label: string): string[] {
+    if (current.includes(id)) return current.filter((x) => x !== id);
+    if (current.length >= max) {
+      setError(`Maximum ${max} ${label} par diffusion.`);
+      return current;
+    }
+    setError(null);
+    return [...current, id];
   }
 
   function moveIn(current: string[], id: string, dir: -1 | 1): string[] {
@@ -133,7 +139,7 @@ export default function StreamsPage() {
   }
 
   function toggleAudio(id: string) {
-    setAudioMediaIds((current) => toggleIn(current, id));
+    setAudioMediaIds((current) => toggleIn(current, id, MAX_AUDIO_TRACKS, 'MP3'));
   }
 
   function moveAudio(id: string, dir: -1 | 1) {
@@ -141,7 +147,7 @@ export default function StreamsPage() {
   }
 
   function toggleVideo(id: string) {
-    setVideoIds((current) => toggleIn(current, id));
+    setVideoIds((current) => toggleIn(current, id, MAX_VIDEO_TRACKS, 'vidéos'));
   }
 
   function moveVideo(id: string, dir: -1 | 1) {
@@ -167,6 +173,10 @@ export default function StreamsPage() {
     }
     if (mode === 'video_playlist' && (videoIds.length === 0 || audioMediaIds.length === 0)) {
       setError('Sélectionnez au moins une vidéo et au moins un MP3.');
+      return;
+    }
+    if (audioMediaIds.length > MAX_AUDIO_TRACKS || videoIds.length > MAX_VIDEO_TRACKS) {
+      setError(`Maximum ${MAX_VIDEO_TRACKS} vidéos et ${MAX_AUDIO_TRACKS} MP3 par diffusion.`);
       return;
     }
 
