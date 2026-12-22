@@ -92,8 +92,8 @@ def _escape_concat_path(value: str) -> str:
     return value.replace("\\", "\\\\").replace("'", "\\'")
 
 
-def write_audio_playlist(audio_urls: list[str], path: str) -> None:
-    lines = [f"file '{_escape_concat_path(url)}'\n" for url in audio_urls]
+def write_concat_playlist(urls: list[str], path: str) -> None:
+    lines = [f"file '{_escape_concat_path(url)}'\n" for url in urls]
     with open(path, "w", encoding="utf-8") as handle:
         handle.writelines(lines)
 
@@ -137,6 +137,41 @@ def build_audio_visual_command(
         rtmp_url,
     ]
     return cmd
+
+
+def build_video_playlist_command(
+    video_playlist_path: str,
+    audio_playlist_path: str,
+    rtmp_url: str,
+) -> list[str]:
+    """Playlist de vidéos muettes en boucle + playlist MP3 en boucle, encodage RTMP YouTube."""
+    concat_flags = [
+        "-re",
+        "-f", "concat",
+        "-safe", "0",
+        "-protocol_whitelist", "file,http,https,tcp,tls,crypto",
+    ]
+    return [
+        "ffmpeg", "-hide_banner", "-nostdin", "-loglevel", "info",
+        *concat_flags, "-stream_loop", "-1", "-i", video_playlist_path,
+        *concat_flags, "-stream_loop", "-1", "-i", audio_playlist_path,
+        "-map", "0:v:0",
+        "-map", "1:a:0",
+        "-vf", "scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2,format=yuv420p",
+        "-c:v", "libx264",
+        "-preset", "veryfast",
+        "-tune", "zerolatency",
+        "-r", "30",
+        "-g", "60",
+        "-b:v", "2000k",
+        "-maxrate", "2500k",
+        "-bufsize", "5000k",
+        "-c:a", "aac",
+        "-b:a", "128k",
+        "-ar", "44100",
+        "-f", "flv",
+        rtmp_url,
+    ]
 
 
 def _is_uuid(value: Any) -> bool:
@@ -188,6 +223,27 @@ def validate_action(action: Any) -> dict[str, Any] | None:
                 "rtmpUrl": rtmp,
                 "loop": bool(action.get("loop", True)),
             }
+        if mode == "video_playlist":
+            video_urls = action.get("videoUrls")
+            audio_urls = action.get("audioUrls")
+            if not isinstance(video_urls, list) or not video_urls or len(video_urls) > 20:
+                return None
+            if not isinstance(audio_urls, list) or not audio_urls or len(audio_urls) > 20:
+                return None
+            if not all(isinstance(u, str) and u.startswith("https://") for u in video_urls):
+                return None
+            if not all(isinstance(u, str) and u.startswith("https://") for u in audio_urls):
+                return None
+            return {
+                "type": action_type,
+                "mode": "video_playlist",
+                "streamId": action["streamId"],
+                "runId": action["runId"],
+                "videoUrls": video_urls,
+                "audioUrls": audio_urls,
+                "rtmpUrl": rtmp,
+                "loop": bool(action.get("loop", True)),
+            }
         source = action.get("sourceUrl")
         if not isinstance(source, str) or not source.startswith("https://"):
             return None
@@ -235,7 +291,7 @@ class ManagedStream:
     last_message: str = ""
     last_cpu_ticks: int | None = None
     last_sample_at: float = 0.0
-    playlist_path: str | None = None
+    playlist_paths: list[str] = field(default_factory=list)
 
 
 class StreamEngine:
@@ -305,13 +361,12 @@ class StreamEngine:
             pass
 
     def _cleanup_playlist(self, managed: ManagedStream) -> None:
-        if not managed.playlist_path:
-            return
-        try:
-            os.remove(managed.playlist_path)
-        except OSError:
-            pass
-        managed.playlist_path = None
+        for path in managed.playlist_paths:
+            try:
+                os.remove(path)
+            except OSError:
+                pass
+        managed.playlist_paths.clear()
 
     def _terminate(self, managed: ManagedStream) -> None:
         managed.stopped_by_agent = True
@@ -330,22 +385,37 @@ class StreamEngine:
         if existing:
             self._terminate(existing)
 
-        playlist_path: str | None = None
-        if action.get("mode") == "audio_visual":
-            fd, playlist_path = tempfile.mkstemp(prefix="stream24-playlist-", suffix=".txt")
-            os.close(fd)
+        playlist_paths: list[str] = []
+        mode = action.get("mode", "video")
+        if mode in ("audio_visual", "video_playlist"):
             try:
-                write_audio_playlist(action["audioUrls"], playlist_path)
-            except OSError as exc:
-                try:
-                    os.remove(playlist_path)
-                except OSError:
-                    pass
-                self._finished.append((stream_id, run_id, f"Impossible de préparer la playlist audio : {redact(str(exc))}"))
-                self._logger.error("Playlist audio impossible pour %s (run %s).", stream_id, run_id)
+                if mode == "audio_visual":
+                    fd, audio_path = tempfile.mkstemp(prefix="stream24-audio-", suffix=".txt")
+                    os.close(fd)
+                    playlist_paths.append(audio_path)
+                    write_concat_playlist(action["audioUrls"], audio_path)
+                    argv = build_audio_visual_command(audio_path, action["visualUrl"], action["visualMimeType"], action["rtmpUrl"])
+                    secrets = (action["visualUrl"], action["rtmpUrl"], *tuple(action["audioUrls"]))
+                else:
+                    fd, video_path = tempfile.mkstemp(prefix="stream24-videos-", suffix=".txt")
+                    os.close(fd)
+                    playlist_paths.append(video_path)
+                    write_concat_playlist(action["videoUrls"], video_path)
+                    fd, audio_path = tempfile.mkstemp(prefix="stream24-audio-", suffix=".txt")
+                    os.close(fd)
+                    playlist_paths.append(audio_path)
+                    write_concat_playlist(action["audioUrls"], audio_path)
+                    argv = build_video_playlist_command(video_path, audio_path, action["rtmpUrl"])
+                    secrets = (action["rtmpUrl"], *tuple(action["videoUrls"]), *tuple(action["audioUrls"]))
+            except (OSError, KeyError, TypeError) as exc:
+                for path in playlist_paths:
+                    try:
+                        os.remove(path)
+                    except OSError:
+                        pass
+                self._finished.append((stream_id, run_id, f"Impossible de préparer les playlists : {redact(str(exc))}"))
+                self._logger.error("Playlists impossibles pour %s (run %s).", stream_id, run_id)
                 return
-            argv = build_audio_visual_command(playlist_path, action["visualUrl"], action["visualMimeType"], action["rtmpUrl"])
-            secrets = (action["visualUrl"], action["rtmpUrl"], *tuple(action["audioUrls"]))
         else:
             argv = build_ffmpeg_command(action["sourceUrl"], action["rtmpUrl"], action["loop"])
             secrets = (action["sourceUrl"], action["rtmpUrl"])
@@ -353,9 +423,9 @@ class StreamEngine:
         try:
             process = self._popen(argv, secrets)
         except (OSError, subprocess.SubprocessError) as exc:
-            if playlist_path:
+            for path in playlist_paths:
                 try:
-                    os.remove(playlist_path)
+                    os.remove(path)
                 except OSError:
                     pass
             self._finished.append((stream_id, run_id, f"Impossible de lancer FFmpeg : {redact(str(exc), secrets)}"))
@@ -368,7 +438,7 @@ class StreamEngine:
             process=process,
             started_at=self._now(),
             secrets=secrets,
-            playlist_path=playlist_path,
+            playlist_paths=playlist_paths,
         )
         self._streams[stream_id] = managed
         self._logger.info("FFmpeg démarré pour la diffusion %s (exécution %s).", stream_id, run_id)

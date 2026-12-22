@@ -133,6 +133,25 @@ class ValidationTests(unittest.TestCase):
         }
         self.assertIsNone(engine.validate_action(bad))
 
+    def test_accepts_and_validates_video_playlist(self):
+        good = {
+            "type": "start", "mode": "video_playlist", "streamId": STREAM_ID, "runId": RUN_ID,
+            "videoUrls": ["https://r2.example/v1.mp4", "https://r2.example/v2.mp4"],
+            "audioUrls": ["https://r2.example/a.mp3"], "rtmpUrl": RTMP, "loop": True,
+        }
+        validated = engine.validate_action(good)
+        self.assertEqual(validated["mode"], "video_playlist")
+        self.assertEqual(len(validated["videoUrls"]), 2)
+        cmd = engine.build_video_playlist_command("/tmp/videos.txt", "/tmp/audios.txt", RTMP)
+        self.assertEqual(cmd.count("-stream_loop"), 2)
+        self.assertEqual(cmd.count("-1"), 2)
+        self.assertEqual(cmd[cmd.index("-map") + 1], "0:v:0")
+        self.assertEqual(cmd[cmd.index("-map", cmd.index("-map") + 1) + 1], "1:a:0")
+        self.assertEqual(cmd[cmd.index("-maxrate") + 1], "2500k")
+        self.assertEqual(cmd[-1], RTMP)
+        self.assertIsNone(engine.validate_action({**good, "videoUrls": []}))
+        self.assertIsNone(engine.validate_action({**good, "audioUrls": ["http://bad"]}))
+
     def test_rejects_unsafe_actions(self):
         self.assertIsNone(engine.validate_action({"type": "restart", "streamId": STREAM_ID, "runId": RUN_ID, "sourceUrl": "http://x", "rtmpUrl": RTMP}))
         self.assertIsNone(engine.validate_action({**start_action(), "streamId": "pas-un-uuid"}))

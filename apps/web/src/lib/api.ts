@@ -168,6 +168,16 @@ export type CreateStreamInput =
       streamKey: string;
       scheduledAt?: string | null;
       repeatEnabled: boolean;
+    }
+  | {
+      mode: 'video_playlist';
+      name: string;
+      videoIds: string[];
+      audioMediaIds: string[];
+      channelId: string;
+      streamKey: string;
+      scheduledAt?: string | null;
+      repeatEnabled: boolean;
     };
 
 export function createStream(input: CreateStreamInput): Promise<CreatedStream> {

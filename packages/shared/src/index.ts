@@ -68,6 +68,7 @@ export const MAX_VIDEO_BYTES = 5 * 1024 * 1024 * 1024;
 export const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 export const MAX_AUDIO_BYTES = 50 * 1024 * 1024;
 export const MAX_AUDIO_TRACKS = 20;
+export const MAX_VIDEO_TRACKS = 20;
 
 export const signUpSchema = z.object({
   email: z.email(),
@@ -122,9 +123,21 @@ export const createAudioVisualStreamSchema = z.object({
   streamKey: z.string().trim().min(10).max(255),
 });
 
+export const createVideoPlaylistStreamSchema = z.object({
+  mode: z.literal('video_playlist'),
+  name: z.string().trim().min(1).max(200),
+  videoIds: z.array(z.uuid()).min(1).max(MAX_VIDEO_TRACKS),
+  audioMediaIds: z.array(z.uuid()).min(1).max(MAX_AUDIO_TRACKS),
+  channelId: z.uuid(),
+  scheduledAt: z.iso.datetime().optional().nullable(),
+  repeatEnabled: z.boolean().default(true),
+  streamKey: z.string().trim().min(10).max(255),
+});
+
 const createStreamSchemaBase = z.discriminatedUnion('mode', [
   createVideoStreamSchema,
   createAudioVisualStreamSchema,
+  createVideoPlaylistStreamSchema,
 ]);
 
 export const createStreamSchema = z.preprocess((value) => {

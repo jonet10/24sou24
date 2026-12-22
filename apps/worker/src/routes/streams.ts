@@ -44,7 +44,7 @@ interface StreamRow {
   user_id: string;
   video_id: string | null;
   visual_media_id: string | null;
-  mode: 'video' | 'audio_visual';
+  mode: 'video' | 'audio_visual' | 'video_playlist';
   channel_id: string;
   name: string;
   scheduled_at: string | null;
@@ -196,17 +196,21 @@ export async function handleCreateStream(request: Request, env: Env, cors: Heade
   let videoId: string | null = null;
   let visualMediaId: string | null = null;
   let audioMediaIds: string[] = [];
+  let videoIds: string[] = [];
 
-  if (input.mode === 'audio_visual') {
-    const { data: visual } = await supabase
-      .from('media_assets')
-      .select('id,status,kind')
-      .eq('id', input.visualMediaId)
-      .eq('user_id', userId)
-      .is('deleted_at', null)
-      .maybeSingle();
-    if (!visual || visual.kind !== 'image') return apiError(404, 'MEDIA_NOT_FOUND', 'Image/GIF introuvable.', undefined, cors);
-    if (visual.status !== 'ready') return apiError(409, 'MEDIA_NOT_READY', "L'image/GIF n'est pas prête.", undefined, cors);
+  if (input.mode === 'audio_visual' || input.mode === 'video_playlist') {
+    if (input.mode === 'audio_visual') {
+      const { data: visual } = await supabase
+        .from('media_assets')
+        .select('id,status,kind')
+        .eq('id', input.visualMediaId)
+        .eq('user_id', userId)
+        .is('deleted_at', null)
+        .maybeSingle();
+      if (!visual || visual.kind !== 'image') return apiError(404, 'MEDIA_NOT_FOUND', 'Image/GIF introuvable.', undefined, cors);
+      if (visual.status !== 'ready') return apiError(409, 'MEDIA_NOT_READY', "L'image/GIF n'est pas prête.", undefined, cors);
+      visualMediaId = input.visualMediaId;
+    }
 
     const { data: audios } = await supabase
       .from('media_assets')
@@ -214,14 +218,29 @@ export async function handleCreateStream(request: Request, env: Env, cors: Heade
       .in('id', input.audioMediaIds)
       .eq('user_id', userId)
       .is('deleted_at', null);
-    const found = new Map((audios ?? []).map((a: any) => [a.id, a]));
+    const foundAudios = new Map((audios ?? []).map((a: any) => [a.id, a]));
     for (const id of input.audioMediaIds) {
-      const a = found.get(id);
+      const a = foundAudios.get(id);
       if (!a || a.kind !== 'audio') return apiError(404, 'MEDIA_NOT_FOUND', 'Un MP3 est introuvable.', undefined, cors);
       if (a.status !== 'ready') return apiError(409, 'MEDIA_NOT_READY', "Un MP3 n'est pas prêt.", undefined, cors);
     }
-    visualMediaId = input.visualMediaId;
     audioMediaIds = input.audioMediaIds;
+
+    if (input.mode === 'video_playlist') {
+      const { data: videos } = await supabase
+        .from('videos')
+        .select('id,status')
+        .in('id', input.videoIds)
+        .eq('user_id', userId)
+        .is('deleted_at', null);
+      const foundVideos = new Map((videos ?? []).map((v: any) => [v.id, v]));
+      for (const id of input.videoIds) {
+        const v = foundVideos.get(id);
+        if (!v) return apiError(404, 'VIDEO_NOT_FOUND', 'Une vidéo est introuvable.', undefined, cors);
+        if (v.status !== 'ready') return apiError(409, 'VIDEO_NOT_READY', "Une vidéo n'est pas prête.", undefined, cors);
+      }
+      videoIds = input.videoIds;
+    }
   } else {
     const { data: video } = await supabase
       .from('videos')
@@ -280,6 +299,16 @@ export async function handleCreateStream(request: Request, env: Env, cors: Heade
       await admin.from('stream_secrets').delete().eq('stream_id', stream.id);
       await supabase.from('streams').delete().eq('id', stream.id);
       return apiError(500, 'DATABASE_ERROR', "Impossible d'enregistrer la playlist audio.", undefined, cors);
+    }
+  }
+
+  if (videoIds.length > 0) {
+    const rows = videoIds.map((id, position) => ({ stream_id: stream.id, video_id: id, position }));
+    const { error: videoTracksError } = await admin.from('stream_video_tracks').insert(rows);
+    if (videoTracksError) {
+      await admin.from('stream_secrets').delete().eq('stream_id', stream.id);
+      await supabase.from('streams').delete().eq('id', stream.id);
+      return apiError(500, 'DATABASE_ERROR', "Impossible d'enregistrer la playlist vidéo.", undefined, cors);
     }
   }
 
@@ -365,23 +394,24 @@ export async function handleStreamCommand(request: Request, env: Env, cors: Head
       );
     }
 
-    // Les lives image+MP3 encodent en temps réel : limite séparée pour protéger le CPU Oracle.
+    // Les lives image+MP3 et playlist vidéo+MP3 encodent en temps réel :
+    // limite séparée pour protéger le CPU Oracle (1 OCPU).
     const avConfigured = Number(env.MAX_AUDIO_VISUAL_STREAMS ?? '2');
     const avLimit = Number.isSafeInteger(avConfigured) && avConfigured > 0 ? avConfigured : 2;
     const { data: streamModeRow } = await admin.from('streams').select('mode').eq('id', streamId).maybeSingle();
-    if (streamModeRow?.mode === 'audio_visual') {
+    if (streamModeRow?.mode === 'audio_visual' || streamModeRow?.mode === 'video_playlist') {
       const { count: avCount } = await admin
         .from('streams')
         .select('id', { count: 'exact', head: true })
         .neq('id', streamId)
         .neq('desired_status', 'stopped')
-        .eq('mode', 'audio_visual');
+        .in('mode', ['audio_visual', 'video_playlist']);
       if ((avCount ?? 0) >= avLimit) {
         return apiError(
           403,
           'ENGINE_CAPACITY_REACHED',
-          `Capacité audio+image atteinte (${avLimit} live(s) maximum en encodage).`,
-          { limit: avLimit, kind: 'audio_visual' },
+          `Capacité d'encodage temps réel atteinte (${avLimit} live(s) maximum).`,
+          { limit: avLimit, kind: streamModeRow.mode },
           cors,
         );
       }
@@ -624,6 +654,61 @@ export async function handleVpsSync(request: Request, env: Env, cors: HeadersIni
           visualMimeType: visual.mime_type,
           audioUrls,
           mediaExpiresAt: visualSigned.expiresAt,
+          rtmpUrl,
+          loop: row.repeat_enabled,
+        };
+      } else if (row.mode === 'video_playlist') {
+        const [{ data: videoTracks }, { data: audioTracks }] = await Promise.all([
+          admin
+            .from('stream_video_tracks')
+            .select('position,video_id,videos!inner(id,user_id,r2_key,mime_type,status)')
+            .eq('stream_id', row.id)
+            .order('position', { ascending: true }),
+          admin
+            .from('stream_audio_tracks')
+            .select('position,media_asset_id,media_assets!inner(id,user_id,r2_key,mime_type,status,kind)')
+            .eq('stream_id', row.id)
+            .order('position', { ascending: true }),
+        ]);
+        const videoAssets = (videoTracks ?? []).map((t: any) => t.videos).filter(Boolean);
+        const audioAssets = (audioTracks ?? []).map((t: any) => t.media_assets).filter(Boolean);
+        if (
+          videoAssets.length === 0 ||
+          videoAssets.some((v: any) => v.user_id !== row.user_id || v.status !== 'ready') ||
+          audioAssets.length === 0 ||
+          audioAssets.some((a: any) => a.user_id !== row.user_id || a.status !== 'ready' || a.kind !== 'audio')
+        ) {
+          await admin.from('streams').update({ reported_status: 'error', status_reason: 'Playlist vidéo ou audio indisponible.' }).eq('id', row.id);
+          await logStream(env, row.id, row.user_id, 'error', 'Playlist vidéo/audio de diffusion indisponible.');
+          continue;
+        }
+        const videoUrls: string[] = [];
+        let mediaExpiresAt = new Date(Date.now() + 86_400_000).toISOString();
+        for (const v of videoAssets) {
+          const signed = await presignR2Get({
+            accountId: env.R2_ACCOUNT_ID!, accessKeyId: env.R2_ACCESS_KEY_ID!, secretAccessKey: env.R2_SECRET_ACCESS_KEY!,
+            bucket: 'stream24-videos', key: v.r2_key, expiresIn: 86_400,
+          });
+          videoUrls.push(signed.url);
+          if (signed.expiresAt < mediaExpiresAt) mediaExpiresAt = signed.expiresAt;
+        }
+        const audioUrls: string[] = [];
+        for (const a of audioAssets) {
+          const signed = await presignR2Get({
+            accountId: env.R2_ACCOUNT_ID!, accessKeyId: env.R2_ACCESS_KEY_ID!, secretAccessKey: env.R2_SECRET_ACCESS_KEY!,
+            bucket: 'stream24-videos', key: a.r2_key, expiresIn: 86_400,
+          });
+          audioUrls.push(signed.url);
+          if (signed.expiresAt < mediaExpiresAt) mediaExpiresAt = signed.expiresAt;
+        }
+        actionPayload = {
+          type: action,
+          mode: 'video_playlist',
+          streamId: row.id,
+          runId,
+          videoUrls,
+          audioUrls,
+          mediaExpiresAt,
           rtmpUrl,
           loop: row.repeat_enabled,
         };
