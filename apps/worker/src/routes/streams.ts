@@ -509,7 +509,16 @@ export async function handleVpsSync(request: Request, env: Env, cors: HeadersIni
       .eq('id', incoming.id)
       .maybeSingle();
     if (!known) continue;
-    if (known.engine_run_id && incoming.run_id && known.engine_run_id !== incoming.run_id) continue;
+
+    // Le moteur confirme l'exécution effective de FFmpeg via son run_id.
+    // On accepte le rapport même si le run_id a changé : c'est le moteur qui
+    // pilote le démarrage/arrêt, et il est la source de vérité pour le heartbeat.
+    if (incoming.run_id) {
+      await admin
+        .from('streams')
+        .update({ engine_run_id: incoming.run_id })
+        .eq('id', known.id);
+    }
 
     await admin
       .from('streams')
