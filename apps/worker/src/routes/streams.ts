@@ -107,11 +107,14 @@ export function isStaleStart(
   row: Pick<StreamRow, 'desired_status' | 'reported_status' | 'started_at' | 'last_heartbeat_at'>,
   now: number = Date.now(),
 ): boolean {
+  // Le moteur a confirmé sa sortie : le démarrage n'est jamais stale.
+  if (row.reported_status === 'live') return false;
   if (row.reported_status !== 'starting' || row.desired_status === 'stopped') return false;
   const started = row.started_at ? Date.parse(row.started_at) : Number.NaN;
   if (!Number.isFinite(started) || now - started < START_TIMEOUT_MS) return false;
   const heartbeat = row.last_heartbeat_at ? Date.parse(row.last_heartbeat_at) : Number.NaN;
-  return !Number.isFinite(heartbeat) || heartbeat < started;
+  // On tolère un décalage de 60s entre started_at et le premier heartbeat.
+  return !Number.isFinite(heartbeat) || heartbeat < started - 60_000;
 }
 
 /** Empêche toute clé RTMP ou URL signée d'apparaître dans les journaux. */
