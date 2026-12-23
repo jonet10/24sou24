@@ -29,8 +29,8 @@ const syncSchema = z.object({
         run_id: z.uuid().nullable().optional(),
         status: reportedStatusSchema,
         message: z.string().max(500).optional(),
-        cpu_percent: z.number().min(0).max(100).optional(),
-        memory_mb: z.number().min(0).optional(),
+        cpu_percent: z.number().min(0).max(100).nullable().optional(),
+        memory_mb: z.number().min(0).nullable().optional(),
       }),
     )
     .max(200)
